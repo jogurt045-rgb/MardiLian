@@ -1,0 +1,6 @@
+{
+  "name": "Pocket Next",
+  "description": "Visual programming studio for creating 2D and 3D mobile games with .Nexttrobat and APK export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

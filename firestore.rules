@@ -1,0 +1,172 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidProject(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 60 &&
+             data.dimension is string &&
+             data.dimension in ['2D', '3D'] &&
+             data.thumbnailKey is string &&
+             data.thumbnailKey.size() >= 1 &&
+             data.thumbnailKey.size() <= 200 &&
+             data.stageColorHex is int &&
+             data.sprites is list &&
+             data.sprites.size() <= 30 &&
+             (data.sprites.size() == 0 || data.sprites[0] is map) &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCommunityGame(data) {
+      return data.authorId is string &&
+             data.authorId.size() >= 1 &&
+             data.authorId.size() <= 128 &&
+             data.authorName is string &&
+             data.authorName.size() >= 1 &&
+             data.authorName.size() <= 40 &&
+             data.name is string &&
+             data.name.size() >= 1 &&
+             data.name.size() <= 60 &&
+             data.description is string &&
+             data.description.size() <= 200 &&
+             data.dimension is string &&
+             data.dimension in ['2D', '3D'] &&
+             data.thumbnailKey is string &&
+             data.thumbnailKey.size() >= 1 &&
+             data.thumbnailKey.size() <= 40 &&
+             data.stageColorHex is int &&
+             data.sprites is list &&
+             data.sprites.size() <= 30 &&
+             (data.sprites.size() == 0 || data.sprites[0] is map) &&
+             data.likesCount is int &&
+             data.likesCount >= 0 &&
+             data.playsCount is int &&
+             data.playsCount >= 0 &&
+             data.moderationApproved is bool &&
+             data.moderationApproved == true &&
+             data.moderationSummary is string &&
+             data.moderationSummary.size() >= 1 &&
+             data.moderationSummary.size() <= 240 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/projects/{projectId} {
+      allow get: if isOwner(userId) && isValidId(projectId);
+      allow list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(projectId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'dimension', 'thumbnailKey',
+                         'stageColorHex', 'sprites', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'dimension', 'thumbnailKey',
+                         'stageColorHex', 'sprites', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidProject(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(projectId) &&
+                       isValidProject(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'dimension', 'thumbnailKey',
+                         'stageColorHex', 'sprites', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(projectId);
+    }
+
+    match /users/{userId}/liked_games/{gameId} {
+      allow get: if isOwner(userId) && isValidId(gameId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(gameId) &&
+                       incoming().keys().hasAll(['userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                       incoming().userId == userId &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time;
+      allow delete: if isOwner(userId) && isValidId(gameId);
+    }
+
+    match /community_games/{gameId} {
+      allow get: if isSignedIn() && isValidId(gameId);
+      allow list: if isSignedIn() && resource.data.moderationApproved == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(gameId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().playsCount == 0 &&
+                       incoming().keys().hasAll([
+                         'authorId', 'authorName', 'name', 'description', 'dimension',
+                         'thumbnailKey', 'stageColorHex', 'sprites', 'likesCount',
+                         'playsCount', 'moderationApproved', 'moderationSummary',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'name', 'description', 'dimension',
+                         'thumbnailKey', 'stageColorHex', 'sprites', 'likesCount',
+                         'playsCount', 'moderationApproved', 'moderationSummary',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCommunityGame(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(gameId) &&
+                       isValidCommunityGame(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'name', 'description', 'dimension', 'thumbnailKey',
+                            'stageColorHex', 'sprites', 'moderationSummary', 'updatedAt'
+                          ])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount']) &&
+                          (incoming().likesCount == existing().likesCount + 1 ||
+                           incoming().likesCount == existing().likesCount - 1) &&
+                          incoming().likesCount >= 0) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['playsCount']) &&
+                          incoming().playsCount == existing().playsCount + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(gameId) && existing().authorId == request.auth.uid;
+    }
+  }
+}

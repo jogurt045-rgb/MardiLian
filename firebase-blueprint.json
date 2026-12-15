@@ -1,0 +1,173 @@
+{
+  "entities": {
+    "Project": {
+      "title": "Project",
+      "description": "A user-owned Pocket Next visual programming game project (2D or 3D).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Project display name (1 to 60 characters)."
+        },
+        "dimension": {
+          "type": "string",
+          "enum": ["2D", "3D"],
+          "description": "Project mode: 2D (active studio in v1) or 3D (v2 preview)."
+        },
+        "thumbnailKey": {
+          "type": "string",
+          "description": "Selected mascot or artwork key for the project card thumbnail."
+        },
+        "stageColorHex": {
+          "type": "integer",
+          "description": "ARGB color value for the 2D stage background."
+        },
+        "sprites": {
+          "type": "array",
+          "description": "Bounded list of up to 30 sprite maps with visual programming blocks."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on creation and updates."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "dimension",
+        "thumbnailKey",
+        "stageColorHex",
+        "sprites",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunityGame": {
+      "title": "CommunityGame",
+      "description": "AI-moderated playable game published to the Pocket Next community feed.",
+      "type": "object",
+      "properties": {
+        "authorId": {
+          "type": "string",
+          "description": "Creator Firebase Auth UID."
+        },
+        "authorName": {
+          "type": "string",
+          "description": "Public display name of creator."
+        },
+        "name": {
+          "type": "string",
+          "description": "Published game title."
+        },
+        "description": {
+          "type": "string",
+          "description": "Short game description."
+        },
+        "dimension": {
+          "type": "string",
+          "enum": ["2D", "3D"],
+          "description": "Game dimension."
+        },
+        "thumbnailKey": {
+          "type": "string",
+          "description": "Preset artwork key."
+        },
+        "stageColorHex": {
+          "type": "integer",
+          "description": "ARGB stage background color."
+        },
+        "sprites": {
+          "type": "array",
+          "description": "Bounded list of up to 30 sprite maps."
+        },
+        "likesCount": {
+          "type": "integer",
+          "description": "Total community likes."
+        },
+        "playsCount": {
+          "type": "integer",
+          "description": "Total community plays."
+        },
+        "moderationApproved": {
+          "type": "boolean",
+          "description": "True only after passing AI safety moderation."
+        },
+        "moderationSummary": {
+          "type": "string",
+          "description": "AI moderation verdict summary."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "authorId",
+        "authorName",
+        "name",
+        "description",
+        "dimension",
+        "thumbnailKey",
+        "stageColorHex",
+        "sprites",
+        "likesCount",
+        "playsCount",
+        "moderationApproved",
+        "moderationSummary",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LikedGame": {
+      "title": "LikedGame",
+      "description": "Tracks which community games a user has liked.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/projects/{projectId}": {
+      "schema": {
+        "$ref": "#/entities/Project"
+      },
+      "description": "User-isolated Pocket Next projects owned by {userId}."
+    },
+    "/users/{userId}/liked_games/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/LikedGame"
+      },
+      "description": "Per-user liked community game markers."
+    },
+    "/community_games/{gameId}": {
+      "schema": {
+        "$ref": "#/entities/CommunityGame"
+      },
+      "description": "AI-moderated public community games feed."
+    }
+  }
+}
