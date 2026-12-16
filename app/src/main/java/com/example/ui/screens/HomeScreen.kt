@@ -28,17 +28,18 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Login
-import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Archive
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FileOpen
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
@@ -80,17 +81,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.auth.signOut
 import com.example.export.ProjectPackager
 import com.example.model.CommunityGameData
+import com.example.model.CreatorProfileData
 import com.example.model.ProjectData
 import com.example.model.ProjectDimension
 import com.example.ui.components.BottomNavDock
+import com.example.ui.components.EditProfileSheet
 import com.example.ui.components.ExportProjectSheet
+import com.example.ui.components.HtmlGamePlayer
+import com.example.ui.components.KlariCloudFab
 import com.example.ui.components.MainNavTab
 import com.example.ui.components.ProjectThumbnail
 import com.example.ui.components.PublishGameSheet
+import com.example.ui.components.TikTokCreatorProfileView
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentMint
 import com.example.ui.theme.CardPurple
@@ -119,6 +128,7 @@ fun HomeScreen(
     isGuestMode: Boolean = false,
     viewModel: PocketNextViewModel,
     onOpenProject: (ProjectData) -> Unit,
+    onOpenKlari: () -> Unit = {},
     onSignInFromGuest: () -> Unit = {},
     onExitGuestMode: () -> Unit = {},
     onSignedOut: () -> Unit
@@ -130,6 +140,15 @@ fun HomeScreen(
     var showCreateSheet by remember { mutableStateOf(false) }
     var exportTargetProject by remember { mutableStateOf<ProjectData?>(null) }
     var publishTargetProject by remember { mutableStateOf<ProjectData?>(null) }
+
+    val postsState by viewModel.communityPostsState.collectAsStateWithLifecycle()
+    val chatState by viewModel.chatMessagesState.collectAsStateWithLifecycle()
+    val creatorProfiles by viewModel.creatorProfiles.collectAsStateWithLifecycle()
+    val likedPostIds by viewModel.likedPostIds.collectAsStateWithLifecycle()
+    val followingIds by viewModel.followingIds.collectAsStateWithLifecycle()
+    val activePostComments by viewModel.activePostComments.collectAsStateWithLifecycle()
+    val socialActionBusy by viewModel.socialActionBusy.collectAsStateWithLifecycle()
+    val klariConfig by viewModel.klariConfig.collectAsStateWithLifecycle()
 
     LaunchedEffect(statusMessage) {
         if (statusMessage != null) {
@@ -186,27 +205,60 @@ fun HomeScreen(
 
                 MainNavTab.COMMUNITY -> CommunityFeedScreen(
                     gamesState = communityGamesState,
+                    postsState = postsState,
+                    chatState = chatState,
+                    creatorProfiles = creatorProfiles,
                     likedGameIds = likedGameIds,
+                    likedPostIds = likedPostIds,
+                    followingIds = followingIds,
+                    activePostComments = activePostComments,
+                    socialActionBusy = socialActionBusy,
                     currentUserId = currentUserId,
                     isGuestMode = isGuestMode,
                     onSignInClick = onSignInFromGuest,
-                    onToggleLike = { viewModel.toggleLike(it) },
+                    onToggleLike = { gameId, authorId -> viewModel.toggleLike(gameId, authorId) },
                     onRecordPlay = { viewModel.recordCommunityPlay(it) },
                     onRemixGame = { game ->
                         viewModel.remixCommunityGame(game) {
                             selectedTab = MainNavTab.HOME
                         }
                     },
-                    onDeleteGame = { viewModel.deleteCommunityGame(it) }
+                    onDeleteGame = { viewModel.deleteCommunityGame(it) },
+                    onToggleFollow = { viewModel.toggleFollowCreator(it) },
+                    onTogglePostLike = { viewModel.togglePostLike(it) },
+                    onDeletePost = { viewModel.deleteCommunityPost(it) },
+                    onCreatePost = { text, attached, onDone ->
+                        viewModel.moderateAndCreatePost(text, attached, onDone)
+                    },
+                    onOpenComments = { viewModel.openCommentsForPost(it) },
+                    onAddComment = { postId, text, onDone ->
+                        viewModel.moderateAndAddComment(postId, text, onDone)
+                    },
+                    onSendChat = { text, replyTo, onDone ->
+                        viewModel.moderateAndSendChat(text, replyTo, onDone)
+                    },
+                    onDeleteChat = { viewModel.deleteChatMessage(it) }
                 )
 
                 MainNavTab.SETTINGS -> SettingsTabContent(
+                    klariModelId = klariConfig.selectedModelId,
+                    klariHasCustomKey = klariConfig.hasCustomKey,
+                    klariHasCustomInstruction = klariConfig.customInstruction.isNotBlank(),
+                    onOpenKlari = onOpenKlari,
                     onImportNexttrobat = { importLauncher.launch(arrayOf("*/*")) }
                 )
 
                 MainNavTab.PROFILE -> ProfileTabContent(
                     projectsCount = (projectsState as? UiState.Success)?.data?.size ?: 0,
+                    currentUserId = currentUserId,
+                    creatorProfiles = creatorProfiles,
+                    communityGames = (communityGamesState as? UiState.Success)?.data.orEmpty(),
+                    communityPosts = (postsState as? UiState.Success)?.data.orEmpty(),
                     isGuestMode = isGuestMode,
+                    onUpdateProfile = { name, handle, bio, avatar, onDone ->
+                        viewModel.updateOwnProfile(name, handle, bio, avatar, onDone)
+                    },
+                    onOpenProject = onOpenProject,
                     onSignInWithGoogle = onSignInFromGuest,
                     onExitGuestMode = onExitGuestMode,
                     onSignOut = {
@@ -216,7 +268,16 @@ fun HomeScreen(
                 )
             }
 
-            // Floating bottom dock + scalloped '+' button matching user's reference image
+            if (selectedTab == MainNavTab.HOME || selectedTab == MainNavTab.SETTINGS) {
+                KlariCloudFab(
+                    onClick = onOpenKlari,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(top = 8.dp, end = 14.dp)
+                )
+            }
+
             BottomNavDock(
                 selectedTab = selectedTab,
                 onSelectTab = { selectedTab = it },
@@ -280,7 +341,6 @@ private fun HomeProjectsTab(
                 .widthIn(max = 920.dp)
                 .statusBarsPadding()
         ) {
-            // Centered "Home" title matching reference screenshot
             Text(
                 text = "Home",
                 style = MaterialTheme.typography.headlineLarge.copy(
@@ -325,7 +385,7 @@ private fun HomeProjectsTab(
                                 Text("No projects yet", style = MaterialTheme.typography.titleLarge, color = TextWhite)
                                 Spacer(Modifier.height(8.dp))
                                 Text(
-                                    text = "Tap + below to create a 2D game or 3D preview.",
+                                    text = "Tap + below to create a 2D game, HTML5 game, or 3D preview.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = TextLavender
                                 )
@@ -397,7 +457,6 @@ private fun ReferenceProjectCard(
                 .fillMaxWidth()
                 .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 16.dp)
         ) {
-            // Top row inside card: project name + subtle dimension badge + overflow menu
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -426,7 +485,7 @@ private fun ReferenceProjectCard(
                         Text(
                             text = project.dimension,
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextLavender,
+                            color = if (project.dimensionEnum() == ProjectDimension.DIM_HTML) AccentCyan else TextLavender,
                             modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
@@ -472,7 +531,6 @@ private fun ReferenceProjectCard(
 
             Spacer(Modifier.height(6.dp))
 
-            // Main row matching reference image: White/framed project icon left, Globe & Pencil circle buttons right
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -498,7 +556,6 @@ private fun ReferenceProjectCard(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(end = 6.dp)
                 ) {
-                    // Globe button: Publish to Community (with AI moderation)
                     Box(
                         modifier = Modifier
                             .size(62.dp)
@@ -516,7 +573,6 @@ private fun ReferenceProjectCard(
                         )
                     }
 
-                    // Pencil button: Open Project Editor
                     Box(
                         modifier = Modifier
                             .size(62.dp)
@@ -541,13 +597,18 @@ private fun ReferenceProjectCard(
 
 @Composable
 private fun SettingsTabContent(
+    klariModelId: String,
+    klariHasCustomKey: Boolean,
+    klariHasCustomInstruction: Boolean,
+    onOpenKlari: () -> Unit,
     onImportNexttrobat: () -> Unit
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 120.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
@@ -563,10 +624,43 @@ private fun SettingsTabContent(
             color = SurfaceElevated,
             modifier = Modifier.fillMaxWidth()
         ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Облачко Клари • OpenCode ИИ", style = MaterialTheme.typography.titleLarge, color = TextWhite)
+                Text(
+                    text = "Модель: $klariModelId • " +
+                        (if (klariHasCustomKey) "Свой API ключ" else "Бесплатно OpenCode Free") +
+                        if (klariHasCustomInstruction) " • Своя инструкция активна" else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = AccentCyan
+                )
+                Text(
+                    text = "Клари бесплатно генерирует игры на .Nexttrobat и HTML5. В настройках Клари можно задать свою инструкцию и API ключ.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextLavender
+                )
+                Button(
+                    onClick = onOpenKlari,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = AccentCyan, contentColor = DeepPlumDark),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("settings_open_klari_button")
+                ) {
+                    Text("Открыть Облачко Клари", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = SurfaceElevated,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Project Files (.Nexttrobat)", style = MaterialTheme.typography.titleLarge, color = TextWhite)
                 Text(
-                    text = "Import any .Nexttrobat project archive into your cloud studio or export projects via each card menu.",
+                    text = "Import any .Nexttrobat project archive into MardiLian or export 2D/3D/HTML games via each card menu.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextLavender
                 )
@@ -597,7 +691,7 @@ private fun SettingsTabContent(
                 Column {
                     Text("AI Safety Moderation Active", style = MaterialTheme.typography.titleMedium, color = TextWhite)
                     Text(
-                        text = "Every game submitted to the Community Feed is checked for 18+, profanity, and harassment before going live.",
+                        text = "Every game, HTML5 bundle, post, comment, and chat message is checked by Gemini AI for 18+, profanity, and harassment.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextLavender
                     )
@@ -610,115 +704,123 @@ private fun SettingsTabContent(
 @Composable
 private fun ProfileTabContent(
     projectsCount: Int,
+    currentUserId: String,
+    creatorProfiles: List<CreatorProfileData>,
+    communityGames: List<CommunityGameData>,
+    communityPosts: List<com.example.model.CommunityPostData>,
     isGuestMode: Boolean,
+    onUpdateProfile: (displayName: String, handle: String, bio: String, avatarKey: String, onDone: () -> Unit) -> Unit,
+    onOpenProject: (ProjectData) -> Unit,
     onSignInWithGoogle: () -> Unit,
     onExitGuestMode: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val user = if (isGuestMode) null else Firebase.auth.currentUser
+    var showEditSheet by remember { mutableStateOf(false) }
+    var previewHtmlGame by remember { mutableStateOf<CommunityGameData?>(null) }
+
+    val ownProfile = remember(creatorProfiles, currentUserId, isGuestMode, user) {
+        if (isGuestMode) {
+            CreatorProfileData(
+                id = currentUserId,
+                userId = currentUserId,
+                displayName = "Guest Creator",
+                handle = "guest_creator",
+                bio = "Offline local studio mode on MardiLian",
+                avatarKey = "seal"
+            )
+        } else {
+            creatorProfiles.firstOrNull { it.userId == currentUserId }
+                ?: CreatorProfileData(
+                    id = currentUserId,
+                    userId = currentUserId,
+                    displayName = user?.displayName?.ifBlank { null } ?: "MardiLian Creator",
+                    handle = CreatorProfileData.sanitizeHandle(user?.displayName.orEmpty(), currentUserId),
+                    bio = "Building 2D, 3D & HTML5 games on MardiLian",
+                    avatarKey = "seal"
+                )
+        }
+    }
+
+    val myGames = remember(communityGames, currentUserId, isGuestMode) {
+        if (isGuestMode) emptyList() else communityGames.filter { it.authorId == currentUserId }
+    }
+    val myPosts = remember(communityPosts, currentUserId, isGuestMode) {
+        if (isGuestMode) emptyList() else communityPosts.filter { it.authorId == currentUserId }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
             text = "Profile",
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp, fontWeight = FontWeight.Bold),
             color = Color(0xFF7B5FA8),
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 4.dp)
         )
 
-        Surface(
-            shape = RoundedCornerShape(28.dp),
-            color = SurfaceElevated,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(CircleShape)
-                            .background(CardPurple),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Rounded.Person, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(
-                            text = if (isGuestMode) {
-                                "Guest Creator"
-                            } else {
-                                user?.displayName?.ifBlank { null } ?: "Pocket Next Creator"
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            color = TextWhite
-                        )
-                        Text(
-                            text = if (isGuestMode) {
-                                "Offline local mode"
-                            } else {
-                                user?.email ?: "Signed in with Google"
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextLavender
-                        )
-                    }
-                }
-
-                Text(
-                    text = if (isGuestMode) "Local Projects: $projectsCount" else "Cloud Projects: $projectsCount",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AccentCyan
-                )
-
-                if (isGuestMode) {
-                    Button(
-                        onClick = onSignInWithGoogle,
-                        shape = RoundedCornerShape(18.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = CardPurple),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("profile_google_sign_in_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Login, contentDescription = null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Sign in with Google", style = MaterialTheme.typography.titleMedium)
-                    }
-
-                    OutlinedButton(
-                        onClick = onExitGuestMode,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("exit_guest_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = TextLavender)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Exit Guest Mode", color = TextWhite, style = MaterialTheme.typography.titleMedium)
-                    }
+        TikTokCreatorProfileView(
+            profile = ownProfile,
+            creatorGames = myGames,
+            creatorPosts = myPosts,
+            localProjectsCount = projectsCount,
+            isOwnProfile = true,
+            isGuestMode = isGuestMode,
+            isFollowing = false,
+            onToggleFollow = {},
+            onEditProfile = { showEditSheet = true },
+            onPlayGame = { game ->
+                if (game.dimensionEnum() == ProjectDimension.DIM_HTML) {
+                    previewHtmlGame = game
                 } else {
-                    OutlinedButton(
-                        onClick = onSignOut,
-                        shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("sign_out_button")
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, tint = ErrorCoral)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Sign Out", color = ErrorCoral, style = MaterialTheme.typography.titleMedium)
-                    }
+                    onOpenProject(game.toProjectData())
+                }
+            },
+            onSignInWithGoogle = onSignInWithGoogle,
+            onExitGuestMode = onExitGuestMode,
+            onSignOut = onSignOut
+        )
+    }
+
+    if (showEditSheet) {
+        EditProfileSheet(
+            profile = ownProfile,
+            onDismiss = { showEditSheet = false },
+            onSave = { displayName, handle, bio, avatarKey ->
+                onUpdateProfile(displayName, handle, bio, avatarKey) {
+                    showEditSheet = false
+                }
+            }
+        )
+    }
+
+    if (previewHtmlGame != null) {
+        Dialog(
+            onDismissRequest = { previewHtmlGame = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Box(modifier = Modifier.fillMaxSize().background(DeepPlumDark)) {
+                HtmlGamePlayer(
+                    htmlCode = previewHtmlGame!!.htmlCode,
+                    interactive = true,
+                    modifier = Modifier.fillMaxSize()
+                )
+                IconButton(
+                    onClick = { previewHtmlGame = null },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(16.dp)
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(SurfaceElevated)
+                ) {
+                    Icon(Icons.Rounded.Close, contentDescription = "Close", tint = Color.White)
                 }
             }
         }
@@ -787,10 +889,10 @@ private fun CreateProjectSheet(
 
             Text("Project Engine", style = MaterialTheme.typography.titleMedium, color = TextWhite)
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 DimensionChoiceChip(
                     title = "2D",
-                    subtitle = "Full Studio (v1)",
+                    subtitle = "Blocks",
                     selected = selectedDim == ProjectDimension.DIM_2D,
                     onClick = { selectedDim = ProjectDimension.DIM_2D },
                     modifier = Modifier
@@ -798,8 +900,20 @@ private fun CreateProjectSheet(
                         .testTag("select_2d_button")
                 )
                 DimensionChoiceChip(
+                    title = "HTML",
+                    subtitle = "HTML5/JS",
+                    selected = selectedDim == ProjectDimension.DIM_HTML,
+                    onClick = {
+                        selectedDim = ProjectDimension.DIM_HTML
+                        if (selectedThumb == "seal") selectedThumb = "rocket"
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("select_html_button")
+                )
+                DimensionChoiceChip(
                     title = "3D",
-                    subtitle = "v2 Preview",
+                    subtitle = "Preview",
                     selected = selectedDim == ProjectDimension.DIM_3D,
                     onClick = {
                         selectedDim = ProjectDimension.DIM_3D
@@ -823,6 +937,22 @@ private fun CreateProjectSheet(
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = "In v1, full visual coding is available for 2D. 3D projects open an interactive 3D viewport preview.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = TextLavender
+                    )
+                }
+            } else if (selectedDim == ProjectDimension.DIM_HTML) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(SurfaceContainerHigh, RoundedCornerShape(16.dp))
+                        .padding(12.dp)
+                ) {
+                    Icon(Icons.Rounded.Code, contentDescription = null, tint = AccentMint)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = "Build & play HTML5 Canvas/JS games directly on mobile, export to APK, or publish to Community!",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextLavender
                     )
@@ -873,7 +1003,11 @@ private fun CreateProjectSheet(
             Button(
                 onClick = {
                     val finalName = name.trim().ifBlank {
-                        if (selectedDim == ProjectDimension.DIM_2D) "New 2D Game" else "New 3D Scene"
+                        when (selectedDim) {
+                            ProjectDimension.DIM_2D -> "New 2D Game"
+                            ProjectDimension.DIM_HTML -> "New HTML5 Game"
+                            ProjectDimension.DIM_3D -> "New 3D Scene"
+                        }
                     }
                     onCreate(finalName, selectedDim, selectedThumb)
                 },
@@ -910,9 +1044,9 @@ private fun DimensionChoiceChip(
             )
             .clickable(onClick = onClick)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.headlineMedium, color = TextWhite)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = if (selected) TextWhite else TextLavender)
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = TextWhite)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = if (selected) TextWhite else TextLavender)
         }
     }
 }

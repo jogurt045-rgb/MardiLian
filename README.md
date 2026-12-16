@@ -1,17 +1,20 @@
-# Pocket Next
+# MardiLian
 
-Visual mobile game programming studio for Android built with Kotlin & Jetpack Compose.
+Visual & HTML5 mobile game creation studio for Android built with Kotlin & Jetpack Compose.
 
 ## Download APK
 
-- **[Download PocketNext.apk](./PocketNext.apk)** — Ready-to-install Android debug APK in the repository root.
+- **[Download MardiLian.apk](./MardiLian.apk)** — Ready-to-install Android debug APK in the repository root.
 
 ## Features
 
+- **Klari AI Cloud Assistant ("Облачко Клари")**: Free floating AI coding assistant powered by OpenCode Zen free models (with live model refresh, custom user instructions, and optional personal OpenCode API key). Generates both `.Nexttrobat` 2D visual sprite/block projects and playable HTML5 Canvas games.
 - **Visual 2D Block Coding Studio**: Drag sprites directly on the stage, press Flag to run live inside the editor, or open `< >` (Sprite Code) and Brush (Sprite Look Edit) to build interactive games.
-- **2D & 3D Projects**: Full visual coding and runtime engine for 2D games in v1, plus an interactive 3D orbit viewport preview with 1-tap clone to 2D.
-- **Guest Mode & Google Cloud Sync**: Start offline right away in Guest Mode with local persistence, or sign in with Google to sync projects to Firestore.
-- **TikTok-Style Community Feed & AI Moderation**: Publish games via the Globe button (checked by Gemini AI moderation against 18+, profanity, and harassment) and swipe vertically through playable community games with Likes and Remix.
+- **HTML5 / CSS / JS Game Studio**: Write or customize HTML5 Canvas games from built-in templates, test live inside an isolated mobile WebView stage, and publish to the feed.
+- **3D Engine Preview**: Interactive 3D viewport preview with 1-tap clone to 2D.
+- **TikTok-Style Community Feed, Posts & Lounge Chat**: Swipe vertically through playable 2D & HTML5 games, share community posts with attached playable games, chat in the creator lounge, and explore TikTok-style creator profiles with Follow, Likes, and Remix.
+- **AI Safety Moderation**: Powered by Gemini via Firebase AI Logic to check games, HTML5 code, posts, comments, and chat messages against 18+, profanity, and harassment.
+- **Guest Mode & Google Cloud Sync**: Start offline immediately in Guest Mode with local persistence, or sign in with Google to sync projects and publish live to Firestore.
 - **Import & Export**: Export and import `.Nexttrobat` project archives and build `.apk` project bundles.
 
 ## Build From Source

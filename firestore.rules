@@ -33,7 +33,7 @@ service cloud.firestore {
              data.name.size() >= 1 &&
              data.name.size() <= 60 &&
              data.dimension is string &&
-             data.dimension in ['2D', '3D'] &&
+             data.dimension in ['2D', '3D', 'HTML'] &&
              data.thumbnailKey is string &&
              data.thumbnailKey.size() >= 1 &&
              data.thumbnailKey.size() <= 200 &&
@@ -41,6 +41,7 @@ service cloud.firestore {
              data.sprites is list &&
              data.sprites.size() <= 30 &&
              (data.sprites.size() == 0 || data.sprites[0] is map) &&
+             (!('htmlCode' in data) || (data.htmlCode is string && data.htmlCode.size() <= 100000)) &&
              data.createdAt is timestamp &&
              data.createdAt <= request.time &&
              data.updatedAt is timestamp &&
@@ -60,7 +61,7 @@ service cloud.firestore {
              data.description is string &&
              data.description.size() <= 200 &&
              data.dimension is string &&
-             data.dimension in ['2D', '3D'] &&
+             data.dimension in ['2D', '3D', 'HTML'] &&
              data.thumbnailKey is string &&
              data.thumbnailKey.size() >= 1 &&
              data.thumbnailKey.size() <= 40 &&
@@ -68,6 +69,7 @@ service cloud.firestore {
              data.sprites is list &&
              data.sprites.size() <= 30 &&
              (data.sprites.size() == 0 || data.sprites[0] is map) &&
+             (!('htmlCode' in data) || (data.htmlCode is string && data.htmlCode.size() <= 100000)) &&
              data.likesCount is int &&
              data.likesCount >= 0 &&
              data.playsCount is int &&
@@ -83,6 +85,108 @@ service cloud.firestore {
              data.updatedAt <= request.time;
     }
 
+    function isValidCreatorProfile(data, profileId) {
+      return data.userId is string &&
+             data.userId == profileId &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 &&
+             data.displayName.size() <= 40 &&
+             data.handle is string &&
+             data.handle.size() >= 1 &&
+             data.handle.size() <= 30 &&
+             data.bio is string &&
+             data.bio.size() <= 200 &&
+             data.avatarKey is string &&
+             data.avatarKey.size() >= 1 &&
+             data.avatarKey.size() <= 40 &&
+             data.followersCount is int &&
+             data.followersCount >= 0 &&
+             data.followingCount is int &&
+             data.followingCount >= 0 &&
+             data.totalLikesCount is int &&
+             data.totalLikesCount >= 0 &&
+             data.publicProfile is bool &&
+             data.publicProfile == true &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidCommunityPost(data) {
+      return data.authorId is string &&
+             data.authorId.size() >= 1 &&
+             data.authorId.size() <= 128 &&
+             data.authorName is string &&
+             data.authorName.size() >= 1 &&
+             data.authorName.size() <= 40 &&
+             data.authorAvatarKey is string &&
+             data.authorAvatarKey.size() >= 1 &&
+             data.authorAvatarKey.size() <= 40 &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 500 &&
+             data.attachedGameId is string &&
+             data.attachedGameId.size() <= 128 &&
+             data.attachedGameName is string &&
+             data.attachedGameName.size() <= 60 &&
+             data.attachedGameDimension is string &&
+             data.attachedGameDimension in ['', '2D', '3D', 'HTML'] &&
+             data.likesCount is int &&
+             data.likesCount >= 0 &&
+             data.commentsCount is int &&
+             data.commentsCount >= 0 &&
+             data.moderationApproved is bool &&
+             data.moderationApproved == true &&
+             data.moderationSummary is string &&
+             data.moderationSummary.size() >= 1 &&
+             data.moderationSummary.size() <= 240 &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time &&
+             data.updatedAt is timestamp &&
+             data.updatedAt <= request.time;
+    }
+
+    function isValidPostComment(data) {
+      return data.authorId is string &&
+             data.authorId.size() >= 1 &&
+             data.authorId.size() <= 128 &&
+             data.authorName is string &&
+             data.authorName.size() >= 1 &&
+             data.authorName.size() <= 40 &&
+             data.authorAvatarKey is string &&
+             data.authorAvatarKey.size() >= 1 &&
+             data.authorAvatarKey.size() <= 40 &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 300 &&
+             data.moderationApproved is bool &&
+             data.moderationApproved == true &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
+    function isValidChatMessage(data) {
+      return data.authorId is string &&
+             data.authorId.size() >= 1 &&
+             data.authorId.size() <= 128 &&
+             data.authorName is string &&
+             data.authorName.size() >= 1 &&
+             data.authorName.size() <= 40 &&
+             data.authorAvatarKey is string &&
+             data.authorAvatarKey.size() >= 1 &&
+             data.authorAvatarKey.size() <= 40 &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 300 &&
+             data.replyToAuthor is string &&
+             data.replyToAuthor.size() <= 40 &&
+             data.moderationApproved is bool &&
+             data.moderationApproved == true &&
+             data.createdAt is timestamp &&
+             data.createdAt <= request.time;
+    }
+
     match /users/{userId}/projects/{projectId} {
       allow get: if isOwner(userId) && isValidId(projectId);
       allow list: if isOwner(userId);
@@ -95,7 +199,7 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'userId', 'name', 'dimension', 'thumbnailKey',
-                         'stageColorHex', 'sprites', 'createdAt', 'updatedAt'
+                         'stageColorHex', 'sprites', 'htmlCode', 'createdAt', 'updatedAt'
                        ]) &&
                        isValidProject(incoming(), userId);
 
@@ -106,7 +210,7 @@ service cloud.firestore {
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
                          'name', 'dimension', 'thumbnailKey',
-                         'stageColorHex', 'sprites', 'updatedAt'
+                         'stageColorHex', 'sprites', 'htmlCode', 'updatedAt'
                        ]);
 
       allow delete: if isOwner(userId) && isValidId(projectId);
@@ -123,6 +227,33 @@ service cloud.firestore {
                        incoming().createdAt is timestamp &&
                        incoming().createdAt <= request.time;
       allow delete: if isOwner(userId) && isValidId(gameId);
+    }
+
+    match /users/{userId}/liked_posts/{postId} {
+      allow get: if isOwner(userId) && isValidId(postId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(postId) &&
+                       incoming().keys().hasAll(['userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                       incoming().userId == userId &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time;
+      allow delete: if isOwner(userId) && isValidId(postId);
+    }
+
+    match /users/{userId}/following/{targetUserId} {
+      allow get: if isOwner(userId) && isValidId(targetUserId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(targetUserId) &&
+                       targetUserId != userId &&
+                       incoming().keys().hasAll(['userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['userId', 'createdAt']) &&
+                       incoming().userId == userId &&
+                       incoming().createdAt is timestamp &&
+                       incoming().createdAt <= request.time;
+      allow delete: if isOwner(userId) && isValidId(targetUserId);
     }
 
     match /community_games/{gameId} {
@@ -142,7 +273,7 @@ service cloud.firestore {
                        ]) &&
                        incoming().keys().hasOnly([
                          'authorId', 'authorName', 'name', 'description', 'dimension',
-                         'thumbnailKey', 'stageColorHex', 'sprites', 'likesCount',
+                         'thumbnailKey', 'stageColorHex', 'sprites', 'htmlCode', 'likesCount',
                          'playsCount', 'moderationApproved', 'moderationSummary',
                          'createdAt', 'updatedAt'
                        ]) &&
@@ -156,7 +287,7 @@ service cloud.firestore {
                          (existing().authorId == request.auth.uid &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'name', 'description', 'dimension', 'thumbnailKey',
-                            'stageColorHex', 'sprites', 'moderationSummary', 'updatedAt'
+                            'stageColorHex', 'sprites', 'htmlCode', 'moderationSummary', 'updatedAt'
                           ])) ||
                          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount']) &&
                           (incoming().likesCount == existing().likesCount + 1 ||
@@ -167,6 +298,137 @@ service cloud.firestore {
                        );
 
       allow delete: if isSignedIn() && isValidId(gameId) && existing().authorId == request.auth.uid;
+    }
+
+    match /creator_profiles/{profileId} {
+      allow get: if isSignedIn() && isValidId(profileId);
+      allow list: if isSignedIn() && resource.data.publicProfile == true;
+
+      allow create: if isOwner(profileId) &&
+                       isValidId(profileId) &&
+                       incoming().userId == profileId &&
+                       incoming().followersCount == 0 &&
+                       incoming().followingCount == 0 &&
+                       incoming().totalLikesCount == 0 &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'handle', 'bio', 'avatarKey',
+                         'followersCount', 'followingCount', 'totalLikesCount',
+                         'publicProfile', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'handle', 'bio', 'avatarKey',
+                         'followersCount', 'followingCount', 'totalLikesCount',
+                         'publicProfile', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCreatorProfile(incoming(), profileId);
+
+      allow update: if isSignedIn() &&
+                       isValidId(profileId) &&
+                       isValidCreatorProfile(incoming(), profileId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().publicProfile == existing().publicProfile && (
+                         (isOwner(profileId) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'handle', 'bio', 'avatarKey', 'followingCount', 'updatedAt'
+                          ]) &&
+                          (incoming().followingCount == existing().followingCount ||
+                           incoming().followingCount == existing().followingCount + 1 ||
+                           incoming().followingCount == existing().followingCount - 1)) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['followersCount']) &&
+                          (incoming().followersCount == existing().followersCount + 1 ||
+                           incoming().followersCount == existing().followersCount - 1) &&
+                          incoming().followersCount >= 0) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['totalLikesCount']) &&
+                          (incoming().totalLikesCount == existing().totalLikesCount + 1 ||
+                           incoming().totalLikesCount == existing().totalLikesCount - 1) &&
+                          incoming().totalLikesCount >= 0)
+                       );
+    }
+
+    match /community_posts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId);
+      allow list: if isSignedIn() && resource.data.moderationApproved == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likesCount == 0 &&
+                       incoming().commentsCount == 0 &&
+                       incoming().keys().hasAll([
+                         'authorId', 'authorName', 'authorAvatarKey', 'text',
+                         'attachedGameId', 'attachedGameName', 'attachedGameDimension',
+                         'likesCount', 'commentsCount', 'moderationApproved',
+                         'moderationSummary', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'authorAvatarKey', 'text',
+                         'attachedGameId', 'attachedGameName', 'attachedGameDimension',
+                         'likesCount', 'commentsCount', 'moderationApproved',
+                         'moderationSummary', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidCommunityPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       isValidCommunityPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt && (
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'text', 'moderationSummary', 'updatedAt'
+                          ])) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount']) &&
+                          (incoming().likesCount == existing().likesCount + 1 ||
+                           incoming().likesCount == existing().likesCount - 1) &&
+                          incoming().likesCount >= 0) ||
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount']) &&
+                          incoming().commentsCount == existing().commentsCount + 1)
+                       );
+
+      allow delete: if isSignedIn() && isValidId(postId) && existing().authorId == request.auth.uid;
+
+      match /comments/{commentId} {
+        allow get: if isSignedIn() && isValidId(postId) && isValidId(commentId);
+        allow list: if isSignedIn() && isValidId(postId) && resource.data.moderationApproved == true;
+
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         incoming().authorId == request.auth.uid &&
+                         exists(/databases/$(database)/documents/community_posts/$(postId)) &&
+                         incoming().keys().hasAll([
+                           'authorId', 'authorName', 'authorAvatarKey', 'text',
+                           'moderationApproved', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'authorId', 'authorName', 'authorAvatarKey', 'text',
+                           'moderationApproved', 'createdAt'
+                         ]) &&
+                         isValidPostComment(incoming());
+
+        allow delete: if isSignedIn() && isValidId(postId) && isValidId(commentId) && existing().authorId == request.auth.uid;
+      }
+    }
+
+    match /community_chat/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn() && resource.data.moderationApproved == true;
+
+      allow create: if isSignedIn() &&
+                       isValidId(messageId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'authorId', 'authorName', 'authorAvatarKey', 'text',
+                         'replyToAuthor', 'moderationApproved', 'createdAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorId', 'authorName', 'authorAvatarKey', 'text',
+                         'replyToAuthor', 'moderationApproved', 'createdAt'
+                       ]) &&
+                       isValidChatMessage(incoming());
+
+      allow delete: if isSignedIn() && isValidId(messageId) && existing().authorId == request.auth.uid;
     }
   }
 }

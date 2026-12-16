@@ -24,6 +24,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.ai.KlariOutputMode
+import com.example.ai.KlariPreferencesStore
 import com.example.ai.configureAppCheck
 import com.example.auth.AuthScreen
 import com.example.auth.authStateFlow
@@ -32,7 +34,9 @@ import com.example.data.LocalGuestStore
 import com.example.data.ProjectRepository
 import com.example.model.ProjectData
 import com.example.model.ProjectDimension
+import com.example.ui.components.KlariAssistantSheet
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.HtmlGameEditorScreen
 import com.example.ui.screens.PlayStageScreen
 import com.example.ui.screens.Preview3DScreen
 import com.example.ui.screens.ProjectStudioScreen
@@ -47,6 +51,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 sealed interface StudioRoute {
     data object Home : StudioRoute
     data class Edit2D(val projectId: String) : StudioRoute
+    data class EditHtml(val projectId: String) : StudioRoute
     data class Play2D(val project: ProjectData) : StudioRoute
     data class Preview3D(val projectId: String) : StudioRoute
 }
@@ -147,7 +152,8 @@ private fun PocketNextStudioContent(
                         repository = null,
                         currentUserId = currentUserId,
                         isGuestMode = true,
-                        guestStore = LocalGuestStore(app)
+                        guestStore = LocalGuestStore(app),
+                        klariPrefs = KlariPreferencesStore(app)
                     )
                 } else {
                     val databaseId = app.getString(R.string.firestore_database_id)
@@ -155,7 +161,8 @@ private fun PocketNextStudioContent(
                     PocketNextViewModel(
                         repository = ProjectRepository(db),
                         currentUserId = currentUserId,
-                        isGuestMode = false
+                        isGuestMode = false,
+                        klariPrefs = KlariPreferencesStore(app)
                     )
                 }
             }
@@ -167,7 +174,13 @@ private fun PocketNextStudioContent(
     val likedGameIds by viewModel.likedGameIds.collectAsStateWithLifecycle()
     val publishState by viewModel.publishState.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val klariConfig by viewModel.klariConfig.collectAsStateWithLifecycle()
+    val klariMessages by viewModel.klariMessages.collectAsStateWithLifecycle()
+    val klariModels by viewModel.klariModels.collectAsStateWithLifecycle()
+    val klariModelsLoading by viewModel.klariModelsLoading.collectAsStateWithLifecycle()
+    val klariThinking by viewModel.klariThinking.collectAsStateWithLifecycle()
     var route by remember { mutableStateOf<StudioRoute>(StudioRoute.Home) }
+    var showKlariSheet by remember { mutableStateOf(false) }
 
     val triggerGoogleUpgrade: () -> Unit = {
         val cm = CredentialManager.create(context)
@@ -184,6 +197,12 @@ private fun PocketNextStudioContent(
     }
 
     val projects = (projectsState as? UiState.Success)?.data.orEmpty()
+    val activeKlariProject = when (val r = route) {
+        is StudioRoute.Edit2D -> projects.firstOrNull { it.id == r.projectId }
+        is StudioRoute.EditHtml -> projects.firstOrNull { it.id == r.projectId }
+        is StudioRoute.Preview3D -> projects.firstOrNull { it.id == r.projectId }
+        else -> null
+    }
 
     when (val currentRoute = route) {
         is StudioRoute.Home -> {
@@ -197,12 +216,13 @@ private fun PocketNextStudioContent(
                 isGuestMode = isGuestMode,
                 viewModel = viewModel,
                 onOpenProject = { project ->
-                    route = if (project.dimensionEnum() == ProjectDimension.DIM_3D) {
-                        StudioRoute.Preview3D(project.id)
-                    } else {
-                        StudioRoute.Edit2D(project.id)
+                    route = when (project.dimensionEnum()) {
+                        ProjectDimension.DIM_3D -> StudioRoute.Preview3D(project.id)
+                        ProjectDimension.DIM_HTML -> StudioRoute.EditHtml(project.id)
+                        ProjectDimension.DIM_2D -> StudioRoute.Edit2D(project.id)
                     }
                 },
+                onOpenKlari = { showKlariSheet = true },
                 onSignInFromGuest = triggerGoogleUpgrade,
                 onExitGuestMode = {
                     route = StudioRoute.Home
@@ -236,7 +256,42 @@ private fun PocketNextStudioContent(
                         viewModel.moderateAndPublishGame(proj, title, desc)
                     },
                     onResetPublishState = { viewModel.resetPublishState() },
-                    onFeedback = { msg -> viewModel.postMessage(msg) }
+                    onFeedback = { msg -> viewModel.postMessage(msg) },
+                    onOpenKlari = {
+                        viewModel.setKlariOutputMode(KlariOutputMode.NEXTTROBAT)
+                        showKlariSheet = true
+                    }
+                )
+            }
+        }
+
+        is StudioRoute.EditHtml -> {
+            val activeProject = projects.firstOrNull { it.id == currentRoute.projectId }
+            if (activeProject == null) {
+                route = StudioRoute.Home
+            } else {
+                HtmlGameEditorScreen(
+                    project = activeProject,
+                    publishState = publishState,
+                    isGuestMode = isGuestMode,
+                    onSignInWithGoogle = triggerGoogleUpgrade,
+                    onBack = { route = StudioRoute.Home },
+                    onSaveProject = { updated ->
+                        viewModel.saveProjectChanges(
+                            project = updated,
+                            newName = updated.name,
+                            newHtmlCode = updated.htmlCode
+                        )
+                    },
+                    onPublishGame = { proj, title, desc ->
+                        viewModel.moderateAndPublishGame(proj, title, desc)
+                    },
+                    onResetPublishState = { viewModel.resetPublishState() },
+                    onFeedback = { msg -> viewModel.postMessage(msg) },
+                    onOpenKlari = {
+                        viewModel.setKlariOutputMode(KlariOutputMode.HTML)
+                        showKlariSheet = true
+                    }
                 )
             }
         }
@@ -268,5 +323,58 @@ private fun PocketNextStudioContent(
                 )
             }
         }
+    }
+
+    if (showKlariSheet) {
+        KlariAssistantSheet(
+            messages = klariMessages,
+            isThinking = klariThinking,
+            config = klariConfig,
+            availableModels = klariModels,
+            isLoadingModels = klariModelsLoading,
+            activeProject = activeKlariProject,
+            onDismiss = { showKlariSheet = false },
+            onSendPrompt = { prompt -> viewModel.askKlari(prompt, activeKlariProject) },
+            onClearChat = { viewModel.clearKlariChat() },
+            onSetOutputMode = { mode -> viewModel.setKlariOutputMode(mode) },
+            onRefreshModels = { viewModel.refreshKlariFreeModels() },
+            onSaveSettings = { model, instruction, key ->
+                viewModel.updateKlariSettings(model, instruction, key)
+            },
+            onApplyHtmlCode = { htmlCode ->
+                val target = activeKlariProject
+                if (target != null && target.dimensionEnum() == ProjectDimension.DIM_HTML) {
+                    viewModel.saveProjectChanges(
+                        project = target,
+                        newHtmlCode = htmlCode
+                    )
+                    viewModel.postMessage("HTML код от Клари вставлен в «${target.name}»")
+                    showKlariSheet = false
+                } else {
+                    showKlariSheet = false
+                    viewModel.createProjectFromKlariHtml(htmlCode) { newId ->
+                        route = StudioRoute.EditHtml(newId)
+                    }
+                }
+            },
+            onApplyNexttrobatProject = { parsed ->
+                val target = activeKlariProject
+                if (target != null && target.dimensionEnum() == ProjectDimension.DIM_2D) {
+                    viewModel.saveProjectChanges(
+                        project = target,
+                        newSprites = parsed.sprites,
+                        newStageColorHex = parsed.stageColorHex
+                    )
+                    viewModel.postMessage("Спрайты и блоки от Клари применены в «${target.name}»")
+                    showKlariSheet = false
+                } else {
+                    showKlariSheet = false
+                    viewModel.createProjectFromKlariNexttrobat(parsed) { newId ->
+                        route = StudioRoute.Edit2D(newId)
+                    }
+                }
+            },
+            onFeedback = { msg -> viewModel.postMessage(msg) }
+        )
     }
 }

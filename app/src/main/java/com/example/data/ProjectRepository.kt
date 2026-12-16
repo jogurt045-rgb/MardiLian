@@ -2,8 +2,13 @@ package com.example.data
 
 import android.content.Context
 import com.example.R
+import com.example.model.ChatMessageData
 import com.example.model.CommunityGameData
+import com.example.model.CommunityPostData
+import com.example.model.CreatorProfileData
+import com.example.model.PostCommentData
 import com.example.model.ProjectData
+import com.example.model.ProjectDimension
 import com.example.model.ProjectTemplates
 import com.example.model.SpriteData
 import com.google.firebase.Firebase
@@ -53,14 +58,7 @@ class ProjectRepository(
                     ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
                 }
                 .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
-                    }
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
                     throw error
                 }
         )
@@ -80,39 +78,125 @@ class ProjectRepository(
                     ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
                 }
                 .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
-                    }
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
                     throw error
                 }
         )
     }
 
-    fun observeLikedGameIds(userId: String): Flow<Set<String>> = flow {
+    fun observeCreatorProfiles(): Flow<List<CreatorProfileData>> = flow {
         val uid = requireUserId()
-        check(uid == userId) { "Signed-in user changed; refusing cross-user query." }
-        val path = "users/$uid/liked_games"
+        val path = "creator_profiles"
         emitAll(
-            db.collection("users").document(uid).collection("liked_games")
+            db.collection("creator_profiles")
+                .whereEqualTo("publicProfile", true)
                 .snapshots()
-                .map { snapshot -> snapshot.documents.map { it.id }.toSet() }
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CreatorProfileData::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
                 .catch { error ->
-                    val firestoreError = generateSequence(error) { it.cause }
-                        .filterIsInstance<FirebaseFirestoreException>()
-                        .firstOrNull()
-                    if (firestoreError == null && error is CancellationException) throw error
-                    val exceptionToLog = firestoreError ?: (error as? Exception)
-                    if (exceptionToLog != null && auth.currentUser?.uid == uid) {
-                        handleFirestoreError(exceptionToLog, OperationType.LIST, path)
-                    }
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
                     throw error
                 }
         )
+    }
+
+    fun observeCommunityPosts(): Flow<List<CommunityPostData>> = flow {
+        val uid = requireUserId()
+        val path = "community_posts"
+        emitAll(
+            db.collection("community_posts")
+                .whereEqualTo("moderationApproved", true)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CommunityPostData::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observePostComments(postId: String): Flow<List<PostCommentData>> = flow {
+        val uid = requireUserId()
+        val path = "community_posts/$postId/comments"
+        emitAll(
+            db.collection("community_posts").document(postId).collection("comments")
+                .whereEqualTo("moderationApproved", true)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        PostCommentData::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observeCommunityChat(): Flow<List<ChatMessageData>> = flow {
+        val uid = requireUserId()
+        val path = "community_chat"
+        emitAll(
+            db.collection("community_chat")
+                .whereEqualTo("moderationApproved", true)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        ChatMessageData::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    fun observeLikedGameIds(userId: String): Flow<Set<String>> =
+        observeMarkerIds(userId, "liked_games")
+
+    fun observeLikedPostIds(userId: String): Flow<Set<String>> =
+        observeMarkerIds(userId, "liked_posts")
+
+    fun observeFollowingIds(userId: String): Flow<Set<String>> =
+        observeMarkerIds(userId, "following")
+
+    private fun observeMarkerIds(userId: String, subcollection: String): Flow<Set<String>> = flow {
+        val uid = requireUserId()
+        check(uid == userId) { "Signed-in user changed; refusing cross-user query." }
+        val path = "users/$uid/$subcollection"
+        emitAll(
+            db.collection("users").document(uid).collection(subcollection)
+                .snapshots()
+                .map { snapshot -> snapshot.documents.map { it.id }.toSet() }
+                .catch { error ->
+                    unwrapAndLog(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    private fun unwrapAndLog(error: Throwable, op: OperationType, path: String, expectedUid: String) {
+        val firestoreError = generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        val exceptionToLog = firestoreError ?: (error as? Exception)
+        if (exceptionToLog != null && auth.currentUser?.uid == expectedUid) {
+            handleFirestoreError(exceptionToLog, op, path)
+        }
     }
 
     suspend fun seedStarterProjects(userId: String): Result<Unit> {
@@ -126,34 +210,140 @@ class ProjectRepository(
                 return Result.success(Unit)
             }
 
+            val pHtml = ProjectTemplates.createStarterHtmlProject(uid)
             val p2d = ProjectTemplates.createStarter2DProject(uid)
             val p3d = ProjectTemplates.createStarter3DProject(uid)
 
+            val docHtml = collectionRef.document("starter_html_${UUID.randomUUID().toString().take(6)}")
+            docPath = docHtml.path
+            docHtml.set(pHtml.toCreateMap(uid, FieldValue.serverTimestamp(), FieldValue.serverTimestamp())).await()
+
             val doc3d = collectionRef.document("starter_3d_${UUID.randomUUID().toString().take(6)}")
             docPath = doc3d.path
-            doc3d.set(
-                p3d.toCreateMap(
-                    ownerUid = uid,
-                    serverCreatedAt = FieldValue.serverTimestamp(),
-                    serverUpdatedAt = FieldValue.serverTimestamp()
-                )
-            ).await()
+            doc3d.set(p3d.toCreateMap(uid, FieldValue.serverTimestamp(), FieldValue.serverTimestamp())).await()
 
             val doc2d = collectionRef.document("starter_2d_${UUID.randomUUID().toString().take(6)}")
             docPath = doc2d.path
-            doc2d.set(
-                p2d.toCreateMap(
-                    ownerUid = uid,
-                    serverCreatedAt = FieldValue.serverTimestamp(),
-                    serverUpdatedAt = FieldValue.serverTimestamp()
-                )
-            ).await()
+            doc2d.set(p2d.toCreateMap(uid, FieldValue.serverTimestamp(), FieldValue.serverTimestamp())).await()
 
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun ensureCreatorProfile(userId: String, fallbackDisplayName: String): Result<Unit> {
+        val docPath = "creator_profiles/$userId"
+        return try {
+            val uid = requireUserId()
+            check(uid == userId) { "Signed-in user mismatch." }
+            val docRef = db.collection("creator_profiles").document(uid)
+            val snap = docRef.get().await()
+            if (snap.exists()) {
+                return Result.success(Unit)
+            }
+            val safeDisplay = fallbackDisplayName.trim().take(40).ifBlank { "MardiLian Creator" }
+            val profile = CreatorProfileData(
+                userId = uid,
+                displayName = safeDisplay,
+                handle = CreatorProfileData.sanitizeHandle(safeDisplay, uid),
+                bio = "Building 2D, 3D & HTML5 games on MardiLian",
+                avatarKey = "seal"
+            )
+            docRef.set(
+                profile.toCreateMap(
+                    ownerUid = uid,
+                    serverCreatedAt = FieldValue.serverTimestamp(),
+                    serverUpdatedAt = FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCreatorProfile(
+        displayName: String,
+        handle: String,
+        bio: String,
+        avatarKey: String
+    ): Result<Unit> {
+        var docPath = "creator_profiles"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("creator_profiles").document(uid)
+            docPath = docRef.path
+            docRef.update(
+                mapOf(
+                    "displayName" to displayName.trim().take(40).ifBlank { "MardiLian Creator" },
+                    "handle" to CreatorProfileData.sanitizeHandle(handle, uid),
+                    "bio" to bio.trim().take(200),
+                    "avatarKey" to CreatorProfileData.safeAvatarKey(avatarKey),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleFollowCreator(targetUserId: String, currentlyFollowing: Boolean): Result<Unit> {
+        var docPath = "creator_profiles/$targetUserId"
+        return try {
+            val uid = requireUserId()
+            require(targetUserId.isNotBlank() && targetUserId != uid) { "Invalid target creator." }
+            val followRef = db.collection("users").document(uid).collection("following").document(targetUserId)
+            val targetProfileRef = db.collection("creator_profiles").document(targetUserId)
+            val selfProfileRef = db.collection("creator_profiles").document(uid)
+            val delta = if (currentlyFollowing) -1L else 1L
+
+            if (currentlyFollowing) {
+                docPath = followRef.path
+                followRef.delete().await()
+            } else {
+                docPath = followRef.path
+                followRef.set(
+                    mapOf(
+                        "userId" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            runCatching {
+                val targetSnap = targetProfileRef.get().await()
+                if (targetSnap.exists()) {
+                    targetProfileRef.update("followersCount", FieldValue.increment(delta)).await()
+                }
+            }
+            runCatching {
+                val selfSnap = selfProfileRef.get().await()
+                if (selfSnap.exists()) {
+                    selfProfileRef.update(
+                        mapOf(
+                            "followingCount" to FieldValue.increment(delta),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
             Result.failure(e)
         }
     }
@@ -221,13 +411,14 @@ class ProjectRepository(
         }
     }
 
-    suspend fun toggleCommunityLike(gameId: String, currentlyLiked: Boolean): Result<Unit> {
+    suspend fun toggleCommunityLike(gameId: String, authorId: String, currentlyLiked: Boolean): Result<Unit> {
         var docPath = "community_games/$gameId"
         return try {
             val uid = requireUserId()
             require(gameId.isNotBlank()) { "Game ID must not be blank" }
             val likeRef = db.collection("users").document(uid).collection("liked_games").document(gameId)
             val gameRef = db.collection("community_games").document(gameId)
+            val delta = if (currentlyLiked) -1L else 1L
             if (currentlyLiked) {
                 docPath = likeRef.path
                 likeRef.delete().await()
@@ -243,6 +434,14 @@ class ProjectRepository(
                 ).await()
                 docPath = gameRef.path
                 gameRef.update("likesCount", FieldValue.increment(1L)).await()
+            }
+            if (authorId.isNotBlank()) {
+                runCatching {
+                    val authorProfileRef = db.collection("creator_profiles").document(authorId)
+                    if (authorProfileRef.get().await().exists()) {
+                        authorProfileRef.update("totalLikesCount", FieldValue.increment(delta)).await()
+                    }
+                }
             }
             Result.success(Unit)
         } catch (e: CancellationException) {
@@ -285,6 +484,124 @@ class ProjectRepository(
         }
     }
 
+    suspend fun createCommunityPost(post: CommunityPostData): Result<String> {
+        var docPath = "community_posts"
+        return try {
+            val uid = requireUserId()
+            val safeId = "post_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            val docRef = db.collection("community_posts").document(safeId)
+            docPath = docRef.path
+            docRef.set(
+                post.toCreateMap(
+                    ownerUid = uid,
+                    serverCreatedAt = FieldValue.serverTimestamp(),
+                    serverUpdatedAt = FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(safeId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun togglePostLike(postId: String, currentlyLiked: Boolean): Result<Unit> {
+        var docPath = "community_posts/$postId"
+        return try {
+            val uid = requireUserId()
+            require(postId.isNotBlank()) { "Post ID must not be blank" }
+            val likeRef = db.collection("users").document(uid).collection("liked_posts").document(postId)
+            val postRef = db.collection("community_posts").document(postId)
+            if (currentlyLiked) {
+                docPath = likeRef.path
+                likeRef.delete().await()
+                docPath = postRef.path
+                postRef.update("likesCount", FieldValue.increment(-1L)).await()
+            } else {
+                docPath = likeRef.path
+                likeRef.set(mapOf("userId" to uid, "createdAt" to FieldValue.serverTimestamp())).await()
+                docPath = postRef.path
+                postRef.update("likesCount", FieldValue.increment(1L)).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCommunityPost(postId: String): Result<Unit> {
+        val docPath = "community_posts/$postId"
+        return try {
+            requireUserId()
+            require(postId.isNotBlank()) { "Post ID must not be blank" }
+            db.collection("community_posts").document(postId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addPostComment(postId: String, comment: PostCommentData): Result<Unit> {
+        var docPath = "community_posts/$postId/comments"
+        return try {
+            val uid = requireUserId()
+            require(postId.isNotBlank()) { "Post ID must not be blank" }
+            val safeId = "cmt_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            val commentRef = db.collection("community_posts").document(postId).collection("comments").document(safeId)
+            val postRef = db.collection("community_posts").document(postId)
+            docPath = commentRef.path
+            commentRef.set(comment.toCreateMap(uid, FieldValue.serverTimestamp())).await()
+            docPath = postRef.path
+            postRef.update("commentsCount", FieldValue.increment(1L)).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendChatMessage(message: ChatMessageData): Result<Unit> {
+        var docPath = "community_chat"
+        return try {
+            val uid = requireUserId()
+            val safeId = "msg_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+            val docRef = db.collection("community_chat").document(safeId)
+            docPath = docRef.path
+            docRef.set(message.toCreateMap(uid, FieldValue.serverTimestamp())).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, docPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteChatMessage(messageId: String): Result<Unit> {
+        val docPath = "community_chat/$messageId"
+        return try {
+            requireUserId()
+            require(messageId.isNotBlank()) { "Message ID must not be blank" }
+            db.collection("community_chat").document(messageId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docPath)
+            Result.failure(e)
+        }
+    }
+
     suspend fun createProject(project: ProjectData): Result<String> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/projects"
         return try {
@@ -313,7 +630,8 @@ class ProjectRepository(
         dimension: String,
         thumbnailKey: String,
         stageColorHex: Long,
-        sprites: List<SpriteData>
+        sprites: List<SpriteData>,
+        htmlCode: String = ""
     ): Result<Unit> {
         var docPath = "users/${auth.currentUser?.uid ?: "unauthenticated"}/projects/$projectId"
         return try {
@@ -322,18 +640,20 @@ class ProjectRepository(
             val docRef = db.collection("users").document(uid).collection("projects").document(projectId)
             docPath = docRef.path
             val safeName = name.trim().take(60).ifBlank { "Untitled" }
-            val safeDim = if (dimension == "3D") "3D" else "2D"
+            val safeDim = ProjectDimension.fromRaw(dimension).label
             val safeThumb = thumbnailKey.take(200).ifBlank { "seal" }
-            docRef.update(
-                mapOf(
-                    "name" to safeName,
-                    "dimension" to safeDim,
-                    "thumbnailKey" to safeThumb,
-                    "stageColorHex" to stageColorHex,
-                    "sprites" to sprites.take(30).map { it.toFirestoreMap() },
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val updates = mutableMapOf<String, Any>(
+                "name" to safeName,
+                "dimension" to safeDim,
+                "thumbnailKey" to safeThumb,
+                "stageColorHex" to stageColorHex,
+                "sprites" to sprites.take(30).map { it.toFirestoreMap() },
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (htmlCode.isNotEmpty() || safeDim == ProjectDimension.DIM_HTML.label) {
+                updates["htmlCode"] = htmlCode.take(100_000)
+            }
+            docRef.update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

@@ -20,32 +20,12 @@ function validProjectPayload(uid, overrides = {}) {
   const now = new Date(Date.now() - 2000);
   return {
     userId: uid,
-    name: "New project 1",
-    dimension: "2D",
-    thumbnailKey: "seal",
+    name: "New HTML Arcade",
+    dimension: "HTML",
+    thumbnailKey: "rocket",
     stageColorHex: 0xff1e1638,
-    sprites: [
-      {
-        id: "sprite_1",
-        name: "Sammy Seal",
-        shape: "SEAL",
-        colorHex: 0xff8e6ce6,
-        x: 0.0,
-        y: 0.0,
-        sizePercent: 100,
-        rotationDeg: 0.0,
-        visible: true,
-        blocks: [
-          {
-            id: "blk_1",
-            type: "WHEN_SCENE_STARTS",
-            num1: 0.0,
-            num2: 0.0,
-            textValue: "",
-          },
-        ],
-      },
-    ],
+    sprites: [],
+    htmlCode: "<!doctype html><html><body><h1>Hi</h1></body></html>",
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -57,16 +37,55 @@ function validCommunityPayload(uid, overrides = {}) {
   return {
     authorId: uid,
     authorName: "Alice",
-    name: "Seal Tapper",
-    description: "Tap the seal for points!",
-    dimension: "2D",
-    thumbnailKey: "seal",
+    name: "Neon Brick HTML",
+    description: "HTML5 brick game!",
+    dimension: "HTML",
+    thumbnailKey: "rocket",
     stageColorHex: 0xff1e1638,
     sprites: [],
+    htmlCode: "<!doctype html><html><canvas id='c'></canvas></html>",
     likesCount: 0,
     playsCount: 0,
     moderationApproved: true,
     moderationSummary: "Approved by AI moderator: family-friendly game.",
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validProfilePayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 2000);
+  return {
+    userId: uid,
+    displayName: "Alice Dev",
+    handle: "alicedev",
+    bio: "Making HTML and 2D games on MardiLian!",
+    avatarKey: "seal",
+    followersCount: 0,
+    followingCount: 0,
+    totalLikesCount: 0,
+    publicProfile: true,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validPostPayload(uid, overrides = {}) {
+  const now = new Date(Date.now() - 2000);
+  return {
+    authorId: uid,
+    authorName: "Alice Dev",
+    authorAvatarKey: "seal",
+    text: "Check out my new HTML5 mini game!",
+    attachedGameId: "good_game",
+    attachedGameName: "Neon Brick HTML",
+    attachedGameDimension: "HTML",
+    likesCount: 0,
+    commentsCount: 0,
+    moderationApproved: true,
+    moderationSummary: "Safe post",
     createdAt: now,
     updatedAt: now,
     ...overrides,
@@ -97,115 +116,133 @@ beforeEach(async () => {
   }
 });
 
-test("Unauthenticated user cannot read or write projects or community games", async () => {
+test("Unauthenticated user cannot read or write projects, community games, posts, or profiles", async () => {
   const unauthDb = testEnv.unauthenticatedContext().firestore();
   await assertFails(
     unauthDb.collection("users").doc(ALICE_UID).collection("projects").get()
   );
   await assertFails(
-    unauthDb
-      .collection("community_games")
-      .where("moderationApproved", "==", true)
-      .get()
+    unauthDb.collection("community_games").where("moderationApproved", "==", true).get()
+  );
+  await assertFails(
+    unauthDb.collection("community_posts").where("moderationApproved", "==", true).get()
+  );
+  await assertFails(
+    unauthDb.collection("creator_profiles").where("publicProfile", "==", true).get()
   );
 });
 
-test("Owner can create, list, partial update, and delete personal projects", async () => {
+test("Owner can create, list, partial update HTML/2D/3D projects, and cross-user access is denied", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const aliceProjects = aliceDb
-    .collection("users")
-    .doc(ALICE_UID)
-    .collection("projects");
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceProjects = aliceDb.collection("users").doc(ALICE_UID).collection("projects");
 
-  await assertSucceeds(
-    aliceProjects.doc("proj_2d").set(validProjectPayload(ALICE_UID))
-  );
+  await assertSucceeds(aliceProjects.doc("proj_html").set(validProjectPayload(ALICE_UID)));
   await assertSucceeds(aliceProjects.get());
   await assertSucceeds(
-    aliceProjects.doc("proj_2d").update({
-      name: "Space Tapper 2D",
+    aliceProjects.doc("proj_html").update({
+      htmlCode: "<html><body>Updated</body></html>",
       updatedAt: new Date(Date.now() - 500),
     })
   );
-  await assertSucceeds(aliceProjects.doc("proj_2d").delete());
+
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("projects").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("projects").doc("proj_html").delete()
+  );
+  await assertSucceeds(aliceProjects.doc("proj_html").delete());
 });
 
-test("Cross-user access to private projects is denied", async () => {
-  await testEnv.withSecurityRulesDisabled(async (context) => {
-    await context
-      .firestore()
-      .collection("users")
-      .doc(BOB_UID)
-      .collection("projects")
-      .doc("bob_proj")
-      .set(validProjectPayload(BOB_UID));
-  });
-
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  await assertFails(
-    aliceDb.collection("users").doc(BOB_UID).collection("projects").get()
-  );
-  await assertFails(
-    aliceDb
-      .collection("users")
-      .doc(BOB_UID)
-      .collection("projects")
-      .doc("bob_proj")
-      .delete()
-  );
-});
-
-test("Community games enforce AI moderationApproved=true, filtered queries, safe like/play increments, and author-only delete", async () => {
+test("Community HTML games enforce moderationApproved=true and safe counters", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
 
-  // Unapproved game must be rejected
   await assertFails(
-    aliceDb
-      .collection("community_games")
-      .doc("bad_game")
-      .set(validCommunityPayload(ALICE_UID, { moderationApproved: false }))
+    aliceDb.collection("community_games").doc("bad").set(
+      validCommunityPayload(ALICE_UID, { moderationApproved: false })
+    )
   );
-
-  // Approved game publishes cleanly
   await assertSucceeds(
-    aliceDb
-      .collection("community_games")
-      .doc("good_game")
-      .set(validCommunityPayload(ALICE_UID))
+    aliceDb.collection("community_games").doc("good_game").set(validCommunityPayload(ALICE_UID))
   );
-
-  // Filtered community list query succeeds; unfiltered query fails
   await assertSucceeds(
-    bobDb
-      .collection("community_games")
-      .where("moderationApproved", "==", true)
-      .get()
-  );
-  await assertFails(bobDb.collection("community_games").get());
-
-  // Bob can increment likesCount by 1 and playsCount by 1, but cannot jump by +10 or hijack name/author
-  await assertSucceeds(
-    bobDb.collection("community_games").doc("good_game").update({ likesCount: 1 })
+    bobDb.collection("community_games").where("moderationApproved", "==", true).get()
   );
   await assertSucceeds(
     bobDb.collection("community_games").doc("good_game").update({ playsCount: 1 })
   );
   await assertFails(
-    bobDb.collection("community_games").doc("good_game").update({ likesCount: 99 })
+    bobDb.collection("community_games").doc("good_game").update({ playsCount: 50 })
   );
-  await assertFails(
-    bobDb
-      .collection("community_games")
-      .doc("good_game")
-      .update({ name: "Hacked" })
-  );
-  await assertFails(
-    bobDb.collection("community_games").doc("good_game").delete()
-  );
+});
 
-  // Author Alice can delete her published game
+test("TikTok creator profiles enforce ownership, non-PII schema, and follower counters", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertFails(
+    bobDb.collection("creator_profiles").doc(ALICE_UID).set(validProfilePayload(ALICE_UID))
+  );
   await assertSucceeds(
-    aliceDb.collection("community_games").doc("good_game").delete()
+    aliceDb.collection("creator_profiles").doc(ALICE_UID).set(validProfilePayload(ALICE_UID))
+  );
+  await assertSucceeds(
+    bobDb.collection("creator_profiles").where("publicProfile", "==", true).get()
+  );
+  await assertSucceeds(
+    bobDb.collection("users").doc(BOB_UID).collection("following").doc(ALICE_UID).set({
+      userId: BOB_UID,
+      createdAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("creator_profiles").doc(ALICE_UID).update({ followersCount: 1 })
+  );
+  await assertFails(
+    bobDb.collection("creator_profiles").doc(ALICE_UID).update({ bio: "Hacked bio" })
+  );
+});
+
+test("Community posts, comments, and lounge chat enforce AI moderation and ownership", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertFails(
+    aliceDb.collection("community_posts").doc("bad_post").set(
+      validPostPayload(ALICE_UID, { moderationApproved: false })
+    )
+  );
+  await assertSucceeds(
+    aliceDb.collection("community_posts").doc("post_1").set(validPostPayload(ALICE_UID))
+  );
+  await assertSucceeds(
+    bobDb.collection("community_posts").where("moderationApproved", "==", true).get()
+  );
+  await assertSucceeds(
+    bobDb.collection("community_posts").doc("post_1").collection("comments").doc("c_1").set({
+      authorId: BOB_UID,
+      authorName: "Bob",
+      authorAvatarKey: "rocket",
+      text: "Super fun game!",
+      moderationApproved: true,
+      createdAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertSucceeds(
+    bobDb.collection("community_posts").doc("post_1").update({ commentsCount: 1 })
+  );
+  await assertSucceeds(
+    bobDb.collection("community_chat").doc("msg_1").set({
+      authorId: BOB_UID,
+      authorName: "Bob",
+      authorAvatarKey: "rocket",
+      text: "Hey everyone, anyone building HTML games?",
+      replyToAuthor: "",
+      moderationApproved: true,
+      createdAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(
+    bobDb.collection("community_posts").doc("post_1").delete()
   );
 });

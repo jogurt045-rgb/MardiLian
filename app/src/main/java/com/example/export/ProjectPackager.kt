@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import com.example.model.BlockData
 import com.example.model.ProjectData
+import com.example.model.ProjectDimension
 import com.example.model.SpriteData
 import org.json.JSONArray
 import org.json.JSONObject
@@ -27,14 +28,14 @@ object ProjectPackager {
         val cleaned = name.trim().replace(Regex("[^a-zA-Z0-9_\\-]"), "_")
             .replace(Regex("_+"), "_")
             .trim('_')
-        return cleaned.ifBlank { "PocketNextGame" }
+        return cleaned.ifBlank { "MardiLianGame" }
     }
 
     fun writeNexttrobatToStream(project: ProjectData, out: OutputStream) {
         ZipOutputStream(out).use { zip ->
             val manifest = JSONObject().apply {
                 put("format", "nexttrobat-v1")
-                put("studio", "Pocket Next")
+                put("studio", "MardiLian")
                 put("versionCode", 1)
                 put("projectName", project.name)
                 put("dimension", project.dimension)
@@ -50,13 +51,23 @@ object ProjectPackager {
             zip.write(projectJson.toString(2).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
+            if (project.dimensionEnum() == ProjectDimension.DIM_HTML && project.htmlCode.isNotBlank()) {
+                zip.putNextEntry(ZipEntry("index.html"))
+                zip.write(project.htmlCode.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+
             val summary = buildString {
-                appendLine("Pocket Next Project Archive (.Nexttrobat)")
+                appendLine("MardiLian Project Archive (.Nexttrobat)")
                 appendLine("Name: ${project.name}")
                 appendLine("Mode: ${project.dimension}")
-                appendLine("Sprites: ${project.sprites.size}")
-                project.sprites.forEachIndexed { idx, s ->
-                    appendLine("  ${idx + 1}. ${s.name} (${s.shape}) - ${s.blocks.size} blocks")
+                if (project.dimensionEnum() == ProjectDimension.DIM_HTML) {
+                    appendLine("HTML5 Size: ${project.htmlCode.length} chars")
+                } else {
+                    appendLine("Sprites: ${project.sprites.size}")
+                    project.sprites.forEachIndexed { idx, s ->
+                        appendLine("  ${idx + 1}. ${s.name} (${s.shape}) - ${s.blocks.size} blocks")
+                    }
                 }
             }
             zip.putNextEntry(ZipEntry("README.txt"))
@@ -84,7 +95,7 @@ object ProjectPackager {
 
     fun writeApkBundleToStream(project: ProjectData, out: OutputStream) {
         val slug = safeFileSlug(project.name).lowercase().take(24).ifBlank { "game" }
-        val pkgName = "com.pocketnext.game.$slug"
+        val pkgName = "com.mardilian.game.$slug"
         ZipOutputStream(out).use { zip ->
             val manifestXml = """
                 <?xml version="1.0" encoding="utf-8"?>
@@ -94,7 +105,7 @@ object ProjectPackager {
                     android:versionName="1.0">
                     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="36" />
                     <application android:label="${project.name.replace("\"", "")}">
-                        <activity android:name=".PocketNextPlayerActivity" android:exported="true">
+                        <activity android:name=".MardiLianPlayerActivity" android:exported="true">
                             <intent-filter>
                                 <action android:name="android.intent.action.MAIN" />
                                 <category android:name="android.intent.category.LAUNCHER" />
@@ -111,10 +122,16 @@ object ProjectPackager {
             zip.write(serializeProjectJson(project).toString(2).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
+            if (project.dimensionEnum() == ProjectDimension.DIM_HTML && project.htmlCode.isNotBlank()) {
+                zip.putNextEntry(ZipEntry("assets/index.html"))
+                zip.write(project.htmlCode.toByteArray(Charsets.UTF_8))
+                zip.closeEntry()
+            }
+
             val stringsXml = """
                 <resources>
                     <string name="app_name">${project.name.replace("<", "").replace(">", "")}</string>
-                    <string name="pocket_next_mode">${project.dimension}</string>
+                    <string name="mardilian_mode">${project.dimension}</string>
                 </resources>
             """.trimIndent()
             zip.putNextEntry(ZipEntry("res/values/strings.xml"))
@@ -123,12 +140,12 @@ object ProjectPackager {
 
             val metaInf = """
                 Manifest-Version: 1.0
-                Created-By: Pocket Next Studio v1.0
+                Created-By: MardiLian Studio v1.0
                 Package-Name: $pkgName
                 Game-Dimension: ${project.dimension}
                 Sprite-Count: ${project.sprites.size}
             """.trimIndent()
-            zip.putNextEntry(ZipEntry("META-INF/POCKETNEXT.MF"))
+            zip.putNextEntry(ZipEntry("META-INF/MARDILIAN.MF"))
             zip.write(metaInf.toByteArray(Charsets.UTF_8))
             zip.closeEntry()
         }
@@ -152,13 +169,15 @@ object ProjectPackager {
 
     fun importNexttrobatFromUri(context: Context, uri: Uri, ownerUid: String): ProjectData {
         var projectJsonText: String? = null
+        var htmlText: String? = null
         context.contentResolver.openInputStream(uri)?.use { input ->
             ZipInputStream(input).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
                     if (entry.name == "project.json") {
                         projectJsonText = zip.readBytes().toString(Charsets.UTF_8)
-                        break
+                    } else if (entry.name == "index.html") {
+                        htmlText = zip.readBytes().toString(Charsets.UTF_8)
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -167,7 +186,12 @@ object ProjectPackager {
         } ?: error("Unable to open selected .Nexttrobat file")
 
         val jsonStr = projectJsonText ?: error("Invalid .Nexttrobat archive: missing project.json")
-        return deserializeProjectJson(JSONObject(jsonStr), ownerUid)
+        val parsed = deserializeProjectJson(JSONObject(jsonStr), ownerUid)
+        return if (parsed.htmlCode.isBlank() && !htmlText.isNullOrBlank()) {
+            parsed.copy(htmlCode = htmlText.orEmpty().take(100_000))
+        } else {
+            parsed
+        }
     }
 
     fun serializeProjectJson(project: ProjectData): JSONObject {
@@ -202,6 +226,9 @@ object ProjectPackager {
             put("thumbnailKey", project.thumbnailKey)
             put("stageColorHex", project.stageColorHex)
             put("sprites", spritesArr)
+            if (project.htmlCode.isNotEmpty()) {
+                put("htmlCode", project.htmlCode)
+            }
         }
     }
 
@@ -241,14 +268,15 @@ object ProjectPackager {
                 )
             }
         }
-        val dim = if (obj.optString("dimension", "2D") == "3D") "3D" else "2D"
+        val dim = ProjectDimension.fromRaw(obj.optString("dimension", "2D")).label
         return ProjectData(
             userId = ownerUid,
             name = obj.optString("name", "Imported Game").take(60),
             dimension = dim,
             thumbnailKey = obj.optString("thumbnailKey", "rocket").take(40),
             stageColorHex = obj.optLong("stageColorHex", 0xFF1A1230L),
-            sprites = sprites
+            sprites = sprites,
+            htmlCode = obj.optString("htmlCode", "").take(100_000)
         )
     }
 }

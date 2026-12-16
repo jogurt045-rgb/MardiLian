@@ -187,7 +187,7 @@ fun AuthScreen(
         ) {
             Image(
                 painter = painterResource(id = R.drawable.ic_pocket_next_fg),
-                contentDescription = "Pocket Next Logo",
+                contentDescription = "MardiLian Logo",
                 modifier = Modifier
                     .size(104.dp)
                     .clip(RoundedCornerShape(28.dp))
@@ -196,7 +196,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             Text(
-                text = "Welcome to\nPocket Next",
+                text = "Welcome to\nMardiLian",
                 style = MaterialTheme.typography.headlineLarge.copy(
                     fontSize = 36.sp,
                     lineHeight = 40.sp,
@@ -209,7 +209,7 @@ fun AuthScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             Text(
-                text = "Visual 2D game programming studio with .Nexttrobat & APK export. 3D engine preview included.",
+                text = "Visual & HTML5 mobile game studio with 2D, 3D & HTML games, live community feed, posts, and creator profiles.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = TextLavender,
                 textAlign = TextAlign.Center

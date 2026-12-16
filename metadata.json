@@ -1,6 +1,6 @@
 {
-  "name": "Pocket Next",
-  "description": "Visual programming studio for creating 2D and 3D mobile games with .Nexttrobat and APK export.",
+  "name": "MardiLian",
+  "description": "Visual and HTML5 mobile game creation studio with 2D, 3D & HTML games, live community feed, social posts, and TikTok-style creator profiles.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

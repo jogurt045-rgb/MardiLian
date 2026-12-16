@@ -3,8 +3,13 @@ package com.example.data
 import android.content.Context
 import android.util.Log
 import com.example.export.ProjectPackager
+import com.example.model.ChatMessageData
 import com.example.model.CommunityGameData
+import com.example.model.CommunityPostData
+import com.example.model.CreatorProfileData
+import com.example.model.PostCommentData
 import com.example.model.ProjectData
+import com.example.model.ProjectDimension
 import com.example.model.ProjectTemplates
 import com.example.model.SpriteData
 import com.google.firebase.Timestamp
@@ -23,26 +28,58 @@ class LocalGuestStore(context: Context) {
 
     private val appContext = context.applicationContext
     private val projectsFile = File(appContext.filesDir, "guest_projects.json")
-    private val prefs = appContext.getSharedPreferences("pocket_next_guest", Context.MODE_PRIVATE)
+    private val prefs = appContext.getSharedPreferences("mardilian_guest", Context.MODE_PRIVATE)
+    private val legacyPrefs = appContext.getSharedPreferences("pocket_next_guest", Context.MODE_PRIVATE)
 
     private val _projects = MutableStateFlow<List<ProjectData>>(emptyList())
     val projects: StateFlow<List<ProjectData>> = _projects.asStateFlow()
 
     private val _showcaseGames = MutableStateFlow(
-        ProjectTemplates.createCommunityShowcaseGames("guest_showcase", "Pocket Creator")
+        ProjectTemplates.createCommunityShowcaseGames("guest_showcase", "MardiLian Creator")
             .mapIndexed { idx, g -> g.copy(id = "showcase_$idx") }
     )
     val showcaseGames: StateFlow<List<CommunityGameData>> = _showcaseGames.asStateFlow()
+
+    private val _creatorProfiles = MutableStateFlow(ProjectTemplates.createGuestSampleProfiles())
+    val creatorProfiles: StateFlow<List<CreatorProfileData>> = _creatorProfiles.asStateFlow()
+
+    private val _posts = MutableStateFlow(ProjectTemplates.createGuestSamplePosts())
+    val posts: StateFlow<List<CommunityPostData>> = _posts.asStateFlow()
+
+    private val _commentsByPost = MutableStateFlow(ProjectTemplates.createGuestSampleComments())
+    val commentsByPost: StateFlow<Map<String, List<PostCommentData>>> = _commentsByPost.asStateFlow()
+
+    private val _chatMessages = MutableStateFlow(ProjectTemplates.createGuestSampleChat())
+    val chatMessages: StateFlow<List<ChatMessageData>> = _chatMessages.asStateFlow()
 
     private val _likedIds = MutableStateFlow<Set<String>>(
         prefs.getStringSet(KEY_LIKED_IDS, emptySet())?.toSet().orEmpty()
     )
     val likedIds: StateFlow<Set<String>> = _likedIds.asStateFlow()
 
+    private val _likedPostIds = MutableStateFlow<Set<String>>(
+        prefs.getStringSet(KEY_LIKED_POST_IDS, emptySet())?.toSet().orEmpty()
+    )
+    val likedPostIds: StateFlow<Set<String>> = _likedPostIds.asStateFlow()
+
+    private val _followingIds = MutableStateFlow<Set<String>>(
+        prefs.getStringSet(KEY_FOLLOWING_IDS, emptySet())?.toSet().orEmpty()
+    )
+    val followingIds: StateFlow<Set<String>> = _followingIds.asStateFlow()
+
     init {
+        if (!prefs.contains(KEY_GUEST_MODE_ACTIVE) && legacyPrefs.getBoolean(KEY_GUEST_MODE_ACTIVE, false)) {
+            prefs.edit().putBoolean(KEY_GUEST_MODE_ACTIVE, true).apply()
+        }
+
         val loaded = loadProjectsFromDisk()
         if (loaded == null) {
             val seeded = listOf(
+                ProjectTemplates.createStarterHtmlProject(GUEST_UID).copy(
+                    id = "guest_html_1",
+                    createdAt = Timestamp.now(),
+                    updatedAt = Timestamp.now()
+                ),
                 ProjectTemplates.createStarter2DProject(GUEST_UID).copy(
                     id = "guest_2d_1",
                     createdAt = Timestamp.now(),
@@ -82,17 +119,19 @@ class LocalGuestStore(context: Context) {
         dimension: String,
         thumbnailKey: String,
         stageColorHex: Long,
-        sprites: List<SpriteData>
+        sprites: List<SpriteData>,
+        htmlCode: String = ""
     ) = withContext(Dispatchers.IO) {
         val now = Timestamp.now()
         val updated = _projects.value.map { proj ->
             if (proj.id == projectId) {
                 proj.copy(
                     name = name.trim().take(60).ifBlank { "Untitled" },
-                    dimension = if (dimension == "3D") "3D" else "2D",
+                    dimension = ProjectDimension.fromRaw(dimension).label,
                     thumbnailKey = thumbnailKey.take(200).ifBlank { "seal" },
                     stageColorHex = stageColorHex,
                     sprites = sprites.take(30),
+                    htmlCode = htmlCode.take(100_000),
                     updatedAt = now
                 )
             } else {
@@ -122,6 +161,40 @@ class LocalGuestStore(context: Context) {
                 g.copy(likesCount = (g.likesCount + delta).coerceAtLeast(0L))
             } else {
                 g
+            }
+        }
+    }
+
+    fun togglePostLike(postId: String) {
+        val current = _likedPostIds.value
+        val wasLiked = postId in current
+        val next = if (wasLiked) current - postId else current + postId
+        _likedPostIds.value = next
+        prefs.edit().putStringSet(KEY_LIKED_POST_IDS, next).apply()
+
+        _posts.value = _posts.value.map { p ->
+            if (p.id == postId) {
+                val delta = if (wasLiked) -1L else 1L
+                p.copy(likesCount = (p.likesCount + delta).coerceAtLeast(0L))
+            } else {
+                p
+            }
+        }
+    }
+
+    fun toggleFollow(targetUserId: String) {
+        val current = _followingIds.value
+        val wasFollowing = targetUserId in current
+        val next = if (wasFollowing) current - targetUserId else current + targetUserId
+        _followingIds.value = next
+        prefs.edit().putStringSet(KEY_FOLLOWING_IDS, next).apply()
+
+        _creatorProfiles.value = _creatorProfiles.value.map { prof ->
+            if (prof.userId == targetUserId) {
+                val delta = if (wasFollowing) -1L else 1L
+                prof.copy(followersCount = (prof.followersCount + delta).coerceAtLeast(0L))
+            } else {
+                prof
             }
         }
     }
@@ -179,16 +252,25 @@ class LocalGuestStore(context: Context) {
         const val GUEST_UID = "guest_local"
         private const val TAG = "LocalGuestStore"
         private const val KEY_LIKED_IDS = "liked_showcase_ids"
+        private const val KEY_LIKED_POST_IDS = "liked_post_ids"
+        private const val KEY_FOLLOWING_IDS = "following_ids"
         private const val KEY_GUEST_MODE_ACTIVE = "guest_mode_active"
 
-        fun isGuestModeSaved(context: Context): Boolean =
-            context.applicationContext
-                .getSharedPreferences("pocket_next_guest", Context.MODE_PRIVATE)
-                .getBoolean(KEY_GUEST_MODE_ACTIVE, false)
+        fun isGuestModeSaved(context: Context): Boolean {
+            val appCtx = context.applicationContext
+            return appCtx.getSharedPreferences("mardilian_guest", Context.MODE_PRIVATE)
+                .getBoolean(KEY_GUEST_MODE_ACTIVE, false) ||
+                appCtx.getSharedPreferences("pocket_next_guest", Context.MODE_PRIVATE)
+                    .getBoolean(KEY_GUEST_MODE_ACTIVE, false)
+        }
 
         fun setGuestModeSaved(context: Context, active: Boolean) {
-            context.applicationContext
-                .getSharedPreferences("pocket_next_guest", Context.MODE_PRIVATE)
+            val appCtx = context.applicationContext
+            appCtx.getSharedPreferences("mardilian_guest", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(KEY_GUEST_MODE_ACTIVE, active)
+                .apply()
+            appCtx.getSharedPreferences("pocket_next_guest", Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_GUEST_MODE_ACTIVE, active)
                 .apply()

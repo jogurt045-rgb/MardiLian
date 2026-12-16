@@ -98,6 +98,7 @@ import com.example.model.ProjectTemplates
 import com.example.model.SpriteData
 import com.example.model.SpriteShape
 import com.example.ui.components.ExportProjectSheet
+import com.example.ui.components.KlariCloudFab
 import com.example.ui.components.PublishGameSheet
 import com.example.ui.components.drawSpriteShape
 import com.example.ui.theme.AccentCyan
@@ -126,11 +127,12 @@ fun ProjectStudioScreen(
     onSaveProject: (ProjectData) -> Unit,
     onPublishGame: (ProjectData, String, String) -> Unit,
     onResetPublishState: () -> Unit,
-    onFeedback: (String) -> Unit
+    onFeedback: (String) -> Unit,
+    onOpenKlari: () -> Unit = {}
 ) {
     BackHandler { onBack() }
 
-    var workingProject by remember(project.id, project.updatedAt) { mutableStateOf(project) }
+    var workingProject by remember(project.id, project.updatedAt, project.sprites) { mutableStateOf(project) }
     var selectedSpriteId by remember(project.id) {
         mutableStateOf(project.sprites.firstOrNull()?.id ?: "")
     }
@@ -277,11 +279,11 @@ fun ProjectStudioScreen(
             }
         }
 
-        // Upper Stage Preview Container (~54% height) matching reference screenshot
+        // Upper Stage Preview Container (~50% height) matching reference screenshot
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(0.55f)
+                .weight(0.50f)
                 .clip(RoundedCornerShape(36.dp))
                 .background(Color(if (stageState.isRunning) stageState.stageColorHex else workingProject.stageColorHex))
                 .border(1.5.dp, OutlinePurple.copy(alpha = 0.45f), RoundedCornerShape(36.dp))
@@ -486,8 +488,8 @@ fun ProjectStudioScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(0.45f)
-                .padding(top = 14.dp),
+                .weight(0.50f)
+                .padding(top = 10.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Optional Sprite Selector strip when multiple sprites exist
@@ -534,8 +536,8 @@ fun ProjectStudioScreen(
                 // Left: White rounded-square Sprite Look preview card
                 Box(
                     modifier = Modifier
-                        .size(106.dp)
-                        .clip(RoundedCornerShape(30.dp))
+                        .size(96.dp)
+                        .clip(RoundedCornerShape(28.dp))
                         .background(Color(0xFFF9F9FB))
                         .clickable {
                             if (selectedSprite != null) showSpriteLookSheet = true
@@ -653,33 +655,48 @@ fun ProjectStudioScreen(
                 }
             }
 
-            // Helpful visual cue at bottom showing active sprite's block summary
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = SurfaceElevated.copy(alpha = 0.85f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        if (selectedSprite != null) showSpriteCodeSheet = true
-                    }
+            // Helpful visual cue at bottom + Klari cloud assistant quick trigger
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = SurfaceElevated.copy(alpha = 0.85f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable {
+                            if (selectedSprite != null) showSpriteCodeSheet = true
+                        }
                 ) {
-                    Text(
-                        text = "${selectedSprite?.blocks?.size ?: 0} visual blocks • Tap < > to edit code",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextLavender
-                    )
-                    Icon(
-                        imageVector = Icons.Rounded.Code,
-                        contentDescription = null,
-                        tint = AccentCyan,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "${selectedSprite?.blocks?.size ?: 0} blocks • Tap < >",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextLavender,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Code,
+                            contentDescription = null,
+                            tint = AccentCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
+                KlariCloudFab(
+                    onClick = {
+                        onSaveProject(workingProject)
+                        onOpenKlari()
+                    },
+                    compact = true
+                )
             }
         }
     }

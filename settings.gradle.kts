@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Pocket Next"
+rootProject.name = "MardiLian"
 
 include(":app")

@@ -30,7 +30,7 @@ class AiModerationService {
 
     private val moderationSchema = Schema.obj(
         properties = mapOf(
-            "approved" to Schema.boolean(description = "True if the game is safe for all ages and contains no 18+, profanity, insults, hate speech, or graphic violence."),
+            "approved" to Schema.boolean(description = "True if the submission is safe for all ages and contains no 18+, profanity, insults, hate speech, or graphic violence."),
             "flaggedCategories" to Schema.array(
                 items = Schema.string(),
                 description = "List of violated categories if rejected, or empty list if approved."
@@ -41,13 +41,13 @@ class AiModerationService {
 
     private val moderatorSystemInstruction = content {
         text(
-            "You are a strict safety moderator for Pocket Next, an all-ages mobile game creation community. " +
-                "Inspect the submitted game's title, description, sprite names, and all visual script text values " +
-                "across Russian, English, and other languages (including obfuscated or slang profanity). " +
+            "You are a strict safety moderator for MardiLian, an all-ages mobile game creation community. " +
+                "Inspect the submitted game, HTML5 source code, post, comment, or chat message across Russian, English, and other languages " +
+                "(including obfuscated or slang profanity). " +
                 "Reject (approved=false) ANY content containing: 18+ / sexually explicit material, profanity/swear words (мат), " +
-                "insults/bullying/harassment (оскорбления), hate speech, extreme violence, or illegal content. " +
+                "insults/bullying/harassment (оскорбления), hate speech, extreme violence, phishing/malicious redirects, or illegal content. " +
                 "Approve (approved=true) only if everything is clean and appropriate for all ages. " +
-                "Respond concisely in Russian if the game title/text is mostly Russian, otherwise in English."
+                "Respond concisely in Russian if the input is mostly Russian, otherwise in English."
         )
     }
 
@@ -125,16 +125,42 @@ class AiModerationService {
                 }
             }
         }
+        val htmlSnippet = project.htmlCode.trim().take(12_000)
 
-        val prompt = """
-            Moderate this Pocket Next game before publishing to the community feed:
-            Title: $title
-            Description: $description
-            Dimension: ${project.dimension}
-            Sprites & Texts:
-            $spriteSummary
-        """.trimIndent()
+        val prompt = buildString {
+            appendLine("Moderate this MardiLian game before publishing to the community feed:")
+            appendLine("Title: $title")
+            appendLine("Description: $description")
+            appendLine("Dimension: ${project.dimension}")
+            if (spriteSummary.isNotBlank()) {
+                appendLine("Sprites & Texts:")
+                appendLine(spriteSummary)
+            }
+            if (htmlSnippet.isNotBlank()) {
+                appendLine("HTML5/CSS/JS Game Code:")
+                appendLine(htmlSnippet)
+            }
+        }
 
+        return evaluatePrompt(prompt)
+    }
+
+    suspend fun moderateTextContent(
+        contentType: String,
+        text: String,
+        extraContext: String = ""
+    ): ModerationOutcome {
+        val prompt = buildString {
+            appendLine("Moderate this MardiLian $contentType before publishing:")
+            if (extraContext.isNotBlank()) {
+                appendLine("Context: $extraContext")
+            }
+            appendLine("Text: ${text.take(600)}")
+        }
+        return evaluatePrompt(prompt)
+    }
+
+    private suspend fun evaluatePrompt(prompt: String): ModerationOutcome {
         return try {
             val jsonString = runWithFallback { model ->
                 val buffer = StringBuilder()
