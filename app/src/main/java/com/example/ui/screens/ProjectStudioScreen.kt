@@ -113,6 +113,7 @@ import com.example.ui.theme.CardPurple
 import com.example.ui.theme.DeepPlumBg
 import com.example.ui.theme.DeepPlumDark
 import com.example.ui.theme.ErrorCoral
+import com.example.ui.theme.GoogleSansFontFamily
 import com.example.ui.theme.OutlinePurple
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceElevated
@@ -164,6 +165,7 @@ fun ProjectStudioScreen(
         onDispose { runtime.stop() }
     }
 
+    var showMardiPaint by remember { mutableStateOf(false) }
     var showSpriteCodeEditor by remember { mutableStateOf(false) }
     var showSpriteLookSheet by remember { mutableStateOf(false) }
     var showAddSpriteSheet by remember { mutableStateOf(false) }
@@ -189,7 +191,17 @@ fun ProjectStudioScreen(
         spr.id to rememberSpriteImageBitmap(spr.imageUri)
     }
 
-    if (showSpriteCodeEditor && selectedSprite != null) {
+    if (showMardiPaint && selectedSprite != null) {
+        MardiPaintScreen(
+            sprite = selectedSprite,
+            onClose = { showMardiPaint = false },
+            onSaveCostumeUri = { savedUri ->
+                showMardiPaint = false
+                updateSelectedSprite { it.copy(imageUri = savedUri) }
+                onFeedback("Костюм сохранён в MardiPaint!")
+            }
+        )
+    } else if (showSpriteCodeEditor && selectedSprite != null) {
         MardibatCodeEditorScreen(
             sprite = selectedSprite,
             onBack = { showSpriteCodeEditor = false },
@@ -764,6 +776,14 @@ fun ProjectStudioScreen(
             canDeleteSprite = workingProject.sprites.size > 1,
             onDismiss = { showSpriteLookSheet = false },
             onFeedback = onFeedback,
+            onOpenMardiPaint = { draftSprite ->
+                showSpriteLookSheet = false
+                val newSprites = workingProject.sprites.map {
+                    if (it.id == draftSprite.id) draftSprite else it
+                }
+                commitProject(workingProject.copy(sprites = newSprites))
+                showMardiPaint = true
+            },
             onSave = { updatedSprite, updatedStageColor ->
                 showSpriteLookSheet = false
                 val newSprites = workingProject.sprites.map {
@@ -856,6 +876,7 @@ private fun EditSpriteLookSheet(
     canDeleteSprite: Boolean,
     onDismiss: () -> Unit,
     onFeedback: (String) -> Unit,
+    onOpenMardiPaint: (SpriteData) -> Unit,
     onSave: (SpriteData, Long) -> Unit,
     onDeleteSprite: () -> Unit
 ) {
@@ -943,8 +964,31 @@ private fun EditSpriteLookSheet(
                 }
             }
 
-            // External Art Editors & Gallery Import Bridge
+            // Built-in MardiPaint Vector & Pixel Editor + External Bridges
             Text("Рисование и импорт образа", style = MaterialTheme.typography.labelLarge, color = AccentCyan)
+            Button(
+                onClick = {
+                    val draft = sprite.copy(
+                        name = name.trim().ifBlank { sprite.name },
+                        shape = shape.name,
+                        colorHex = colorHex,
+                        sizePercent = sizePercent.roundToInt().toLong(),
+                        rotationDeg = rotationDeg.roundToInt().toDouble(),
+                        imageUri = imageUri
+                    )
+                    onOpenMardiPaint(draft)
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = CardPurple),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .testTag("open_mardipaint_button")
+            ) {
+                Icon(Icons.Rounded.Palette, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("MardiPaint (Вектор + Пиксель)", fontWeight = FontWeight.ExtraBold)
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1371,7 +1415,7 @@ private fun DrawScope.drawStageSpeechBubble(
 ) {
     val measured = textMeasurer.measure(
         text = text,
-        style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 13.sp, fontWeight = FontWeight.Bold, fontFamily = GoogleSansFontFamily)
     )
     val padH = 14f
     val padV = 8f

@@ -255,6 +255,8 @@ class LocalGuestStore(context: Context) {
         private const val KEY_LIKED_POST_IDS = "liked_post_ids"
         private const val KEY_FOLLOWING_IDS = "following_ids"
         private const val KEY_GUEST_MODE_ACTIVE = "guest_mode_active"
+        private const val KEY_SAVED_EMAIL = "saved_creator_email"
+        private const val KEY_SAVED_NAME = "saved_creator_name"
 
         fun isGuestModeSaved(context: Context): Boolean {
             val appCtx = context.applicationContext
@@ -273,6 +275,32 @@ class LocalGuestStore(context: Context) {
             appCtx.getSharedPreferences("pocket_next_guest", Context.MODE_PRIVATE)
                 .edit()
                 .putBoolean(KEY_GUEST_MODE_ACTIVE, active)
+                .apply()
+        }
+
+        fun saveEmailCreatorSession(context: Context, email: String, displayName: String) {
+            val appCtx = context.applicationContext
+            appCtx.getSharedPreferences("mardilian_guest", Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_SAVED_EMAIL, email.trim())
+                .putString(KEY_SAVED_NAME, displayName.trim().ifBlank { email.substringBefore("@") })
+                .putBoolean(KEY_GUEST_MODE_ACTIVE, true)
+                .apply()
+        }
+
+        fun getEmailCreatorSession(context: Context): Pair<String, String>? {
+            val prefs = context.applicationContext.getSharedPreferences("mardilian_guest", Context.MODE_PRIVATE)
+            val email = prefs.getString(KEY_SAVED_EMAIL, null)?.trim().orEmpty()
+            if (email.isBlank()) return null
+            val name = prefs.getString(KEY_SAVED_NAME, null)?.trim().orEmpty().ifBlank { email.substringBefore("@") }
+            return email to name
+        }
+
+        fun clearEmailCreatorSession(context: Context) {
+            context.applicationContext.getSharedPreferences("mardilian_guest", Context.MODE_PRIVATE)
+                .edit()
+                .remove(KEY_SAVED_EMAIL)
+                .remove(KEY_SAVED_NAME)
                 .apply()
         }
     }

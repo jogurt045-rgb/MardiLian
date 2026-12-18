@@ -85,6 +85,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.auth.LegalDocType
+import com.example.auth.LegalDocumentDialog
 import com.example.auth.signOut
 import com.example.export.ProjectPackager
 import com.example.model.CommunityGameData
@@ -698,6 +700,53 @@ private fun SettingsTabContent(
                 }
             }
         }
+
+        var activeLegalDoc by remember { mutableStateOf<LegalDocType?>(null) }
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = SurfaceElevated,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Legal & Policies", style = MaterialTheme.typography.titleLarge, color = TextWhite)
+                Text(
+                    text = "Review MardiLian Terms of Use and Privacy Policy at any time.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextLavender
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { activeLegalDoc = LegalDocType.TERMS_OF_USE },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("settings_terms_button")
+                    ) {
+                        Text("Terms of Use", color = TextWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { activeLegalDoc = LegalDocType.PRIVACY_POLICY },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("settings_privacy_button")
+                    ) {
+                        Text("Privacy Policy", color = TextWhite, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+
+        val currentDoc = activeLegalDoc
+        if (currentDoc != null) {
+            LegalDocumentDialog(
+                docType = currentDoc,
+                onDismiss = { activeLegalDoc = null }
+            )
+        }
     }
 }
 
@@ -715,20 +764,35 @@ private fun ProfileTabContent(
     onExitGuestMode: () -> Unit,
     onSignOut: () -> Unit
 ) {
+    val context = LocalContext.current
     val user = if (isGuestMode) null else Firebase.auth.currentUser
+    val emailSession = remember(isGuestMode) {
+        if (isGuestMode) com.example.data.LocalGuestStore.getEmailCreatorSession(context) else null
+    }
     var showEditSheet by remember { mutableStateOf(false) }
     var previewHtmlGame by remember { mutableStateOf<CommunityGameData?>(null) }
 
-    val ownProfile = remember(creatorProfiles, currentUserId, isGuestMode, user) {
+    val ownProfile = remember(creatorProfiles, currentUserId, isGuestMode, user, emailSession) {
         if (isGuestMode) {
-            CreatorProfileData(
-                id = currentUserId,
-                userId = currentUserId,
-                displayName = "Guest Creator",
-                handle = "guest_creator",
-                bio = "Offline local studio mode on MardiLian",
-                avatarKey = "seal"
-            )
+            if (emailSession != null) {
+                CreatorProfileData(
+                    id = currentUserId,
+                    userId = currentUserId,
+                    displayName = emailSession.second,
+                    handle = CreatorProfileData.sanitizeHandle(emailSession.second, emailSession.first),
+                    bio = "${emailSession.first} • Local Email Creator Studio",
+                    avatarKey = "rocket"
+                )
+            } else {
+                CreatorProfileData(
+                    id = currentUserId,
+                    userId = currentUserId,
+                    displayName = "Guest Creator",
+                    handle = "guest_creator",
+                    bio = "Offline local studio mode on MardiLian",
+                    avatarKey = "seal"
+                )
+            }
         } else {
             creatorProfiles.firstOrNull { it.userId == currentUserId }
                 ?: CreatorProfileData(

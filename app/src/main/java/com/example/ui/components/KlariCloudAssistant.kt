@@ -101,7 +101,7 @@ import com.example.ui.theme.CardPurple
 import com.example.ui.theme.DeepPlumBg
 import com.example.ui.theme.DeepPlumDark
 import com.example.ui.theme.ErrorCoral
-import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.GoogleSansFontFamily
 import com.example.ui.theme.OutlinePurple
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceElevated
@@ -648,7 +648,7 @@ private fun KlariMessageBubble(
                                     }
                                     Text(
                                         text = artifact.code.take(180).replace("\n", " "),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMonoFamily),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = GoogleSansFontFamily),
                                         color = TextLavender,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis

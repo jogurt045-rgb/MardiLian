@@ -69,7 +69,7 @@ import com.example.ui.theme.AccentMint
 import com.example.ui.theme.CardPurple
 import com.example.ui.theme.DeepPlumBg
 import com.example.ui.theme.DeepPlumDark
-import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.GoogleSansFontFamily
 import com.example.ui.theme.OutlinePurple
 import com.example.ui.theme.SurfaceContainerHigh
 import com.example.ui.theme.SurfaceElevated
@@ -378,7 +378,7 @@ fun HtmlGameEditorScreen(
                         value = workingHtml,
                         onValueChange = { if (it.length <= 100_000) workingHtml = it },
                         textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = JetBrainsMonoFamily,
+                            fontFamily = GoogleSansFontFamily,
                             fontSize = 13.sp,
                             lineHeight = 19.sp,
                             color = Color(0xFFE2E8F0)

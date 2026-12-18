@@ -59,6 +59,7 @@ import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.CardPurple
 import com.example.ui.theme.DeepPlumDark
 import com.example.ui.theme.ErrorCoral
+import com.example.ui.theme.GoogleSansFontFamily
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.TextWhite
 import com.example.util.rememberSpriteImageBitmap
@@ -266,7 +267,7 @@ private fun DrawScope.drawSpeechBubble(
 ) {
     val measured = textMeasurer.measure(
         text = text,
-        style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = GoogleSansFontFamily)
     )
     val padH = 18f
     val padV = 10f

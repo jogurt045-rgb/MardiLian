@@ -96,6 +96,7 @@ import com.example.ui.theme.CardPurple
 import com.example.ui.theme.DeepPlumBg
 import com.example.ui.theme.DeepPlumDark
 import com.example.ui.theme.ErrorCoral
+import com.example.ui.theme.GoogleSansFontFamily
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.TextLavender
 import com.example.ui.theme.TextWhite
@@ -797,7 +798,7 @@ private fun CommunityGameStageContent(
                             if (!speech.isNullOrBlank()) {
                                 val measured = textMeasurer.measure(
                                     text = speech,
-                                    style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 14.sp, fontWeight = FontWeight.Bold, fontFamily = GoogleSansFontFamily)
                                 )
                                 val padH = 18f
                                 val padV = 10f

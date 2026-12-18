@@ -4,6 +4,7 @@
     <style name="Theme.MyApplication" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/pocket_next_plum</item>
         <item name="android:colorBackground">@color/pocket_next_plum</item>
+        <item name="android:fontFamily">@font/google_sans</item>
         <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
     </style>
 </resources>

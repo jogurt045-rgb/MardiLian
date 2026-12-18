@@ -14,6 +14,7 @@ import com.example.ai.KlariChatMessage
 import com.example.ai.KlariCodeExtractor
 import com.example.ai.KlariConfig
 import com.example.ai.KlariOpenCodeService
+import com.example.auth.AuthScreen
 import com.example.data.ProjectRepository
 import com.example.engine.GameRuntime
 import com.example.model.BlockCatalog
@@ -23,9 +24,13 @@ import com.example.model.BlockType
 import com.example.model.ProjectData
 import com.example.model.ProjectTemplates
 import com.example.model.SpriteData
+import com.example.paint.MardiPaintEngine
+import com.example.paint.VectorShapeItem
+import com.example.paint.VectorShapeKind
 import com.example.ui.components.KlariAssistantSheet
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.HtmlGameEditorScreen
+import com.example.ui.screens.MardiPaintScreen
 import com.example.ui.screens.MardibatCodeEditorScreen
 import com.example.ui.screens.ProjectStudioScreen
 import com.example.ui.theme.PocketNextTheme
@@ -281,5 +286,124 @@ class ScreensRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals("Пиши аркады", savedInstruction)
     assertEquals("sk-test-123", savedKey)
+  }
+
+  @Test
+  fun `authScreen renders reference layout and email sheet flow`() {
+    var enteredGuest = false
+    composeTestRule.setContent {
+      PocketNextTheme {
+        AuthScreen(
+          onAuthSuccess = {},
+          onContinueAsGuest = { enteredGuest = true }
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithText("Mardi Lian").assertIsDisplayed()
+    composeTestRule.onNodeWithText("The key to fun").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("terms_agree_switch").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("google_sign_in_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("email_sign_in_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("guest_mode_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("terms_of_use_link").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("privacy_policy_link").assertIsDisplayed()
+
+    // Verify Terms of Use dialog opens and closes
+    composeTestRule.onNodeWithTag("terms_of_use_link").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("legal_document_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithText("MardiLian Terms of Use", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("legal_document_close_button").performClick()
+    composeTestRule.waitForIdle()
+
+    // Verify Privacy Policy dialog opens and closes
+    composeTestRule.onNodeWithTag("privacy_policy_link").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("legal_document_dialog").assertIsDisplayed()
+    composeTestRule.onNodeWithText("MardiLian Privacy Policy", substring = true).assertIsDisplayed()
+    composeTestRule.onNodeWithTag("legal_document_close_button").performClick()
+    composeTestRule.waitForIdle()
+
+    // Verify agreement switch toggles off (blocks guest mode) and back on via label
+    composeTestRule.onNodeWithTag("terms_agree_switch").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("guest_mode_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithText("Please agree with Terms of Use and Privacy Policy").assertIsDisplayed()
+
+    composeTestRule.onNodeWithTag("terms_agree_label").performClick()
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("email_sign_in_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("email_auth_sheet").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("email_auth_input").performScrollTo().performTextInput("dev@mardilian.app")
+    composeTestRule.onNodeWithTag("email_name_input").performScrollTo().performTextInput("LianDev")
+    composeTestRule.onNodeWithTag("email_submit_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    assertTrue("Expected email login to enter workspace", enteredGuest)
+  }
+
+  @Test
+  fun `mardiPaintScreen switches between pixel and vector modes and saves costume`() {
+    val sprite = ProjectTemplates.createStarter2DProject("test_uid").sprites.first()
+    var savedUri = ""
+    composeTestRule.setContent {
+      PocketNextTheme {
+        MardiPaintScreen(
+          sprite = sprite,
+          onClose = {},
+          onSaveCostumeUri = { savedUri = it }
+        )
+      }
+    }
+
+    composeTestRule.onNodeWithTag("mardipaint_screen").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mardipaint_canvas").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mardipaint_pixel_tool_FILL").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mardipaint_mode_vector").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("mardipaint_vector_tool_STAR").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("mardipaint_save_button").performClick()
+    composeTestRule.waitForIdle()
+    assertTrue("Expected non-empty saved PNG URI", savedUri.startsWith("file://") && savedUri.endsWith(".png"))
+  }
+
+  @Test
+  fun `mardiPaintEngine supports pixel mirror flood fill and vector shapes`() {
+    val grid = MardiPaintEngine.createEmptyGrid(16)
+    val red = 0xFFFF0000.toInt()
+    val filled = MardiPaintEngine.floodFillPixels(grid, 16, 4, 4, red)
+    assertTrue("Flood fill should modify pixels", filled)
+    assertEquals(red, grid[0])
+
+    val blue = 0xFF38BDF8.toInt()
+    val mirrorGrid = MardiPaintEngine.createEmptyGrid(16)
+    MardiPaintEngine.paintPixelBrush(mirrorGrid, 16, cx = 2, cy = 3, brushSize = 1, colorArgb = blue, mirrorX = true)
+    assertEquals(blue, mirrorGrid[3 * 16 + 2])
+    assertEquals(blue, mirrorGrid[3 * 16 + 13])
+
+    val star = VectorShapeItem(
+      id = "v1",
+      kind = VectorShapeKind.STAR,
+      x1 = 0.2f,
+      y1 = 0.2f,
+      x2 = 0.8f,
+      y2 = 0.8f,
+      colorArgb = blue,
+      strokeWidth = 10f,
+      filled = true
+    )
+    assertEquals(0, MardiPaintEngine.findHitVectorShapeIndex(listOf(star), 0.5f, 0.5f))
+    val bmp = MardiPaintEngine.renderCompositeBitmap(
+      outputSize = 128,
+      pixelGrid = grid,
+      pixelGridSize = 16,
+      vectorShapes = listOf(star)
+    )
+    assertEquals(128, bmp.width)
+    assertEquals(128, bmp.height)
+    bmp.recycle()
   }
 }
