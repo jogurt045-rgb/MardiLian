@@ -61,6 +61,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -86,8 +87,9 @@ import com.example.ui.components.CommunityPostsTab
 import com.example.ui.components.HtmlGamePlayer
 import com.example.ui.components.PostCommentsSheet
 import com.example.ui.components.ProjectThumbnail
+import com.example.ui.components.StageControlsOverlay
 import com.example.ui.components.TikTokCreatorProfileView
-import com.example.ui.components.drawSpriteShape
+import com.example.ui.components.drawSpriteVisual
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.AccentMint
 import com.example.ui.theme.CardPurple
@@ -97,8 +99,10 @@ import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.TextLavender
 import com.example.ui.theme.TextWhite
+import com.example.util.rememberSpriteImageBitmap
 import com.example.viewmodel.UiState
 import kotlin.math.hypot
+import kotlin.random.Random
 
 private enum class CommunitySubTab(val label: String) {
     GAMES("Games"),
@@ -714,84 +718,105 @@ private fun CommunityGameStageContent(
         }
 
         ProjectDimension.DIM_2D -> {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .pointerInput(game.id, stageState.sprites.size) {
-                        detectTapGestures { tapOffset ->
-                            val halfW = size.width / 2f
-                            val halfH = size.height / 2f
-                            val scale = minOf(halfW, halfH) / 100f
+            val spriteBitmaps = game.sprites.associate { spr ->
+                spr.id to rememberSpriteImageBitmap(spr.imageUri)
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(game.id, stageState.sprites.size) {
+                            detectTapGestures { tapOffset ->
+                                val halfW = size.width / 2f
+                                val halfH = size.height / 2f
+                                val scale = minOf(halfW, halfH) / 100f
 
-                            val hitSprite = stageState.sprites.asReversed().firstOrNull { spr ->
-                                if (!spr.visible) return@firstOrNull false
-                                val sx = halfW + spr.x * scale
-                                val sy = halfH - spr.y * scale
-                                val hitRadius = (28f * (spr.sizePercent / 100f)).coerceAtLeast(24f) *
-                                    (scale / 3f).coerceAtLeast(1.2f)
-                                hypot(tapOffset.x - sx, tapOffset.y - sy) <= hitRadius * 1.45f
+                                val hitSprite = stageState.sprites.asReversed().firstOrNull { spr ->
+                                    if (!spr.visible) return@firstOrNull false
+                                    val sx = halfW + spr.x * scale
+                                    val sy = halfH - spr.y * scale
+                                    val hitRadius = (28f * (spr.sizePercent / 100f)).coerceAtLeast(24f) *
+                                        (scale / 3f).coerceAtLeast(1.2f)
+                                    hypot(tapOffset.x - sx, tapOffset.y - sy) <= hitRadius * 1.45f
+                                }
+                                if (hitSprite != null) {
+                                    runtime.onSpriteTapped(hitSprite.id)
+                                }
+                                runtime.onScreenTapped()
                             }
-                            if (hitSprite != null) {
-                                runtime.onSpriteTapped(hitSprite.id)
+                        }
+                ) {
+                    val shakeDx = if (stageState.shakeIntensity > 0.2f) {
+                        (Random.nextFloat() * 2f - 1f) * stageState.shakeIntensity * 2.2f
+                    } else 0f
+                    val shakeDy = if (stageState.shakeIntensity > 0.2f) {
+                        (Random.nextFloat() * 2f - 1f) * stageState.shakeIntensity * 2.2f
+                    } else 0f
+
+                    translate(left = shakeDx, top = shakeDy) {
+                        val halfW = size.width / 2f
+                        val halfH = size.height / 2f
+                        val unitScale = minOf(halfW, halfH) / 100f
+
+                        val gridColor = Color.White.copy(alpha = 0.05f)
+                        for (step in -80..80 step 40) {
+                            val gx = halfW + step * unitScale
+                            val gy = halfH - step * unitScale
+                            drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), 1.5f)
+                            drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), 1.5f)
+                        }
+
+                        stageState.particles.forEach { p ->
+                            val px = halfW + p.x * unitScale
+                            val py = halfH - p.y * unitScale
+                            drawCircle(
+                                color = Color(p.colorHex).copy(alpha = p.life.coerceIn(0f, 1f)),
+                                radius = (6f * unitScale / 3f).coerceAtLeast(4f) * p.life,
+                                center = Offset(px, py)
+                            )
+                        }
+
+                        stageState.sprites.forEach { sprite ->
+                            if (!sprite.visible) return@forEach
+                            val sx = halfW + sprite.x * unitScale
+                            val sy = halfH - sprite.y * unitScale
+                            val radius = (18f * unitScale * (sprite.sizePercent / 100f)).coerceIn(24f, 160f)
+
+                            rotate(sprite.rotationDeg, pivot = Offset(sx, sy)) {
+                                drawSpriteVisual(
+                                    shape = sprite.shape,
+                                    cx = sx,
+                                    cy = sy,
+                                    radius = radius,
+                                    color = Color(sprite.colorHex),
+                                    customBitmap = spriteBitmaps[sprite.id]
+                                )
                             }
-                            runtime.onScreenTapped()
+
+                            val speech = sprite.speechText
+                            if (!speech.isNullOrBlank()) {
+                                val measured = textMeasurer.measure(
+                                    text = speech,
+                                    style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                )
+                                val padH = 18f
+                                val padV = 10f
+                                val boxW = measured.size.width + padH * 2
+                                val boxH = measured.size.height + padV * 2
+                                val left = (sx - boxW / 2f).coerceIn(12f, (size.width - boxW - 12f).coerceAtLeast(12f))
+                                val top = (sy - radius - 14f - boxH).coerceAtLeast(12f)
+                                drawRoundRect(Color.White, Offset(left, top), Size(boxW, boxH), CornerRadius(20f, 20f))
+                                drawText(measured, topLeft = Offset(left + padH, top + padV))
+                            }
                         }
                     }
-            ) {
-                val halfW = size.width / 2f
-                val halfH = size.height / 2f
-                val unitScale = minOf(halfW, halfH) / 100f
-
-                val gridColor = Color.White.copy(alpha = 0.05f)
-                for (step in -80..80 step 40) {
-                    val gx = halfW + step * unitScale
-                    val gy = halfH - step * unitScale
-                    drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), 1.5f)
-                    drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), 1.5f)
                 }
-
-                stageState.particles.forEach { p ->
-                    val px = halfW + p.x * unitScale
-                    val py = halfH - p.y * unitScale
-                    drawCircle(
-                        color = Color(p.colorHex).copy(alpha = p.life.coerceIn(0f, 1f)),
-                        radius = (6f * unitScale / 3f).coerceAtLeast(4f) * p.life,
-                        center = Offset(px, py)
-                    )
-                }
-
-                stageState.sprites.forEach { sprite ->
-                    if (!sprite.visible) return@forEach
-                    val sx = halfW + sprite.x * unitScale
-                    val sy = halfH - sprite.y * unitScale
-                    val radius = (18f * unitScale * (sprite.sizePercent / 100f)).coerceIn(24f, 160f)
-
-                    rotate(sprite.rotationDeg, pivot = Offset(sx, sy)) {
-                        drawSpriteShape(
-                            shape = sprite.shape,
-                            cx = sx,
-                            cy = sy,
-                            radius = radius,
-                            color = Color(sprite.colorHex)
-                        )
-                    }
-
-                    val speech = sprite.speechText
-                    if (!speech.isNullOrBlank()) {
-                        val measured = textMeasurer.measure(
-                            text = speech,
-                            style = TextStyle(color = Color(0xFF1E1B4B), fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        )
-                        val padH = 18f
-                        val padV = 10f
-                        val boxW = measured.size.width + padH * 2
-                        val boxH = measured.size.height + padV * 2
-                        val left = (sx - boxW / 2f).coerceIn(12f, (size.width - boxW - 12f).coerceAtLeast(12f))
-                        val top = (sy - radius - 14f - boxH).coerceAtLeast(12f)
-                        drawRoundRect(Color.White, Offset(left, top), Size(boxW, boxH), CornerRadius(20f, 20f))
-                        drawText(measured, topLeft = Offset(left + padH, top + padV))
-                    }
-                }
+                StageControlsOverlay(
+                    stageState = stageState,
+                    onJoystickInput = runtime::onJoystickInput,
+                    onButtonPressed = runtime::onVirtualButtonPressed,
+                    compactMode = true
+                )
             }
         }
     }

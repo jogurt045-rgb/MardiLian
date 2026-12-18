@@ -312,7 +312,7 @@ class PocketNextViewModel(
             KlariChatMessage(
                 id = "klari_welcome",
                 isUser = false,
-                text = "Привет! Я Клари ☁️ Бесплатный ИИ-помощник на моделях OpenCode. Могу написать игру на HTML5 или собрать готовый проект .Nexttrobat со спрайтами и блоками! В настройках (⚙) можно добавить свою инструкцию и API ключ.",
+                text = "Привет! Я Клари ☁️ Бесплатный ИИ-помощник на моделях OpenCode. Могу написать игру на HTML5 или собрать готовый проект .mardibat со спрайтами, джойстиком, кнопками и блоками! В настройках (⚙) можно добавить свою инструкцию и API ключ.",
                 modelUsed = KlariConfig.DEFAULT_KLARI_MODEL
             )
         )
@@ -870,7 +870,7 @@ class PocketNextViewModel(
             KlariChatMessage(
                 id = "klari_welcome_${System.currentTimeMillis()}",
                 isUser = false,
-                text = "Чат очищен! Напиши, какую игру на .Nexttrobat или HTML5 создадим ✨",
+                text = "Чат очищен! Напиши, какую игру на .mardibat или HTML5 создадим ✨",
                 modelUsed = klariConfig.value.selectedModelId
             )
         )
@@ -944,7 +944,7 @@ class PocketNextViewModel(
         }
     }
 
-    fun createProjectFromKlariNexttrobat(parsedProject: ProjectData, onCreated: (String) -> Unit = {}) {
+    fun createProjectFromKlariMardibat(parsedProject: ProjectData, onCreated: (String) -> Unit = {}) {
         viewModelScope.launch {
             val prepared = parsedProject.copy(
                 id = "",
@@ -953,18 +953,18 @@ class PocketNextViewModel(
             )
             if (isGuestMode && guestStore != null) {
                 val id = guestStore.createProject(prepared)
-                _statusMessage.value = "Создан .Nexttrobat проект «${prepared.name}»!"
+                _statusMessage.value = "Создан .mardibat проект «${prepared.name}»!"
                 onCreated(id)
                 return@launch
             }
             val repo = repository ?: return@launch
             repo.createProject(prepared)
                 .onSuccess { id ->
-                    _statusMessage.value = "Создан .Nexttrobat проект «${prepared.name}»!"
+                    _statusMessage.value = "Создан .mardibat проект «${prepared.name}»!"
                     onCreated(id)
                 }
                 .onFailure { err ->
-                    _statusMessage.value = err.localizedMessage ?: "Не удалось создать .Nexttrobat проект"
+                    _statusMessage.value = err.localizedMessage ?: "Не удалось создать .mardibat проект"
                 }
         }
     }

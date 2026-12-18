@@ -258,7 +258,7 @@ private fun PocketNextStudioContent(
                     onResetPublishState = { viewModel.resetPublishState() },
                     onFeedback = { msg -> viewModel.postMessage(msg) },
                     onOpenKlari = {
-                        viewModel.setKlariOutputMode(KlariOutputMode.NEXTTROBAT)
+                        viewModel.setKlariOutputMode(KlariOutputMode.MARDIBAT)
                         showKlariSheet = true
                     }
                 )
@@ -357,7 +357,7 @@ private fun PocketNextStudioContent(
                     }
                 }
             },
-            onApplyNexttrobatProject = { parsed ->
+            onApplyMardibatProject = { parsed ->
                 val target = activeKlariProject
                 if (target != null && target.dimensionEnum() == ProjectDimension.DIM_2D) {
                     viewModel.saveProjectChanges(
@@ -369,7 +369,7 @@ private fun PocketNextStudioContent(
                     showKlariSheet = false
                 } else {
                     showKlariSheet = false
-                    viewModel.createProjectFromKlariNexttrobat(parsed) { newId ->
+                    viewModel.createProjectFromKlariMardibat(parsed) { newId ->
                         route = StudioRoute.Edit2D(newId)
                     }
                 }

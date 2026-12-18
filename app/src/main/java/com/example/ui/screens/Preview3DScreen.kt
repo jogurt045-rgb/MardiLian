@@ -263,7 +263,7 @@ fun Preview3DScreen(
                     }
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Full 3D visual scripting and physics arrive in Pocket Next v2. Right now you can orbit this 3D scene, export it as .Nexttrobat, or clone it into a playable 2D project.",
+                        text = "Full 3D visual scripting and physics arrive in MardiLian v2. Right now you can orbit this 3D scene, export it as .mardibat, or clone it into a playable 2D project.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = TextLavender
                     )

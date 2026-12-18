@@ -6,9 +6,13 @@ import com.example.model.BlockType
 import com.example.model.ProjectData
 import com.example.model.ProjectDimension
 import com.example.model.SpriteShape
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.content
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,7 +30,7 @@ data class OpenCodeModelInfo(
 
 sealed interface KlariArtifact {
     data class HtmlGame(val code: String) : KlariArtifact
-    data class NexttrobatProject(val project: ProjectData, val rawJson: String) : KlariArtifact
+    data class MardibatProject(val project: ProjectData, val rawJson: String) : KlariArtifact
 }
 
 data class KlariChatMessage(
@@ -44,7 +48,7 @@ object KlariCodeExtractor {
     fun extractArtifacts(replyText: String, ownerUid: String): List<KlariArtifact> {
         val found = mutableListOf<KlariArtifact>()
         var hasHtml = false
-        var hasNexttrobat = false
+        var hasMardibat = false
 
         FENCE_REGEX.findAll(replyText).forEach { match ->
             val lang = match.groupValues[1].trim().lowercase()
@@ -54,10 +58,10 @@ object KlariCodeExtractor {
             if ((lang == "html" || lang == "htm" || body.contains("<!doctype html", ignoreCase = true) || body.contains("<html", ignoreCase = true)) && !hasHtml) {
                 hasHtml = true
                 found.add(KlariArtifact.HtmlGame(body.take(100_000)))
-            } else if ((lang == "json" || lang == "nexttrobat" || body.trimStart().startsWith("{")) && !hasNexttrobat) {
-                parseNexttrobatProject(body, ownerUid)?.let { proj ->
-                    hasNexttrobat = true
-                    found.add(KlariArtifact.NexttrobatProject(proj, body))
+            } else if ((lang == "json" || lang == "mardibat" || lang == "nexttrobat" || body.trimStart().startsWith("{")) && !hasMardibat) {
+                parseMardibatProject(body, ownerUid)?.let { proj ->
+                    hasMardibat = true
+                    found.add(KlariArtifact.MardibatProject(proj, body))
                 }
             }
         }
@@ -81,7 +85,7 @@ object KlariCodeExtractor {
         return found
     }
 
-    fun parseNexttrobatProject(rawJson: String, ownerUid: String): ProjectData? = runCatching {
+    fun parseMardibatProject(rawJson: String, ownerUid: String): ProjectData? = runCatching {
         val obj = JSONObject(rawJson)
         if (!obj.has("sprites") && !obj.has("dimension")) return@runCatching null
         val parsed = ProjectPackager.deserializeProjectJson(obj, ownerUid)
@@ -122,20 +126,32 @@ class KlariOpenCodeService(
                 val data = root.optJSONArray("data") ?: JSONArray()
                 val liveModels = buildList {
                     for (i in 0 until data.length()) {
-                        val id = data.optJSONObject(i)?.optString("id")?.trim().orEmpty()
-                        if (id.isNotBlank()) {
-                            val isFree = id.endsWith("-free", ignoreCase = true) ||
-                                id.contains("free", ignoreCase = true) ||
-                                id == "big-pickle"
-                            if (isFree || apiKey.isNotBlank()) {
-                                add(
-                                    OpenCodeModelInfo(
-                                        id = id,
-                                        label = formatModelLabel(id, isFree),
-                                        isFree = isFree
-                                    )
+                        val item = data.optJSONObject(i) ?: continue
+                        val id = item.optString("id").trim()
+                        val type = item.optString("type").trim()
+                        if (id.isBlank()) continue
+                        if (type.isNotBlank() && type != "chat") continue
+
+                        val inputCost = item.optJSONObject("cost")
+                            ?.optJSONObject("text")
+                            ?.optJSONObject("input")
+                            ?.optDouble("price", -1.0) ?: -1.0
+                        val isFree = inputCost == 0.0 ||
+                            id.endsWith("-free", ignoreCase = true) ||
+                            id == "big-pickle"
+                        val displayName = item.optString("name").trim().ifBlank { formatModelLabel(id, isFree) }
+                        if (isFree || apiKey.isNotBlank()) {
+                            add(
+                                OpenCodeModelInfo(
+                                    id = id,
+                                    label = if (isFree && !displayName.contains("Free", ignoreCase = true)) {
+                                        "$displayName (Free)"
+                                    } else {
+                                        displayName
+                                    },
+                                    isFree = isFree
                                 )
-                            }
+                            )
                         }
                     }
                 }
@@ -159,14 +175,23 @@ class KlariOpenCodeService(
         try {
             val bearer = apiKey.trim().ifBlank { PUBLIC_TOKEN }
             val isCustomKey = apiKey.isNotBlank()
+
+            // Refresh live valid models if preferred ID looks invalid or deprecated
+            val cleanedPreferred = preferredModelId.trim().ifBlank { KlariConfig.DEFAULT_KLARI_MODEL }
+            val liveFreeIds = if (!isCustomKey) {
+                fetchFreeModels(apiKey).getOrNull()
+                    ?.filter { it.isFree }
+                    ?.map { it.id }
+                    .orEmpty()
+            } else emptyList()
+
             val candidateModels = buildList {
-                add(preferredModelId.trim().ifBlank { KlariConfig.DEFAULT_KLARI_MODEL })
-                if (!isCustomKey) {
-                    DEFAULT_FREE_MODELS.map { it.id }.forEach { fallbackId ->
-                        if (fallbackId !in this) add(fallbackId)
-                    }
+                if (liveFreeIds.isEmpty() || cleanedPreferred in liveFreeIds || isCustomKey) {
+                    add(cleanedPreferred)
                 }
-            }.take(3)
+                liveFreeIds.forEach { if (it !in this) add(it) }
+                DEFAULT_FREE_MODELS.map { it.id }.forEach { if (it !in this) add(it) }
+            }.take(if (isCustomKey) 2 else 5)
 
             val systemPrompt = buildSystemPrompt(
                 outputMode = outputMode,
@@ -190,19 +215,62 @@ class KlariOpenCodeService(
                 } catch (e: OpenCodeHttpException) {
                     lastError = e
                     Log.w(TAG, "Model $modelId failed with HTTP ${e.code}: ${e.message}")
-                    if (e.code == 401 || e.code == 403 || e.code == 400) {
+                    if (isCustomKey && (e.code == 401 || e.code == 403)) {
                         break
                     }
+                    // On 400/404 (invalid/rotated model) or 429, continue trying remaining live models
                 } catch (e: Exception) {
                     lastError = e
                     Log.w(TAG, "Model $modelId request failed", e)
                 }
             }
+
+            // If on free tier (no custom OpenCode key) and OpenCode Zen shared quota/models failed,
+            // seamlessly serve via Firebase AI Logic so Клари Free always works for the user.
+            if (!isCustomKey) {
+                runCatching {
+                    val fallbackReply = executeFirebaseKlariFallback(
+                        systemPrompt = systemPrompt,
+                        history = history,
+                        userPrompt = userPrompt
+                    )
+                    return@withContext Result.success(fallbackReply to "opencode-free-cloud")
+                }.onFailure { fbErr ->
+                    Log.w(TAG, "Cloud free fallback failed", fbErr)
+                }
+            }
+
             Result.failure(lastError ?: IllegalStateException("Не удалось получить ответ от OpenCode."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Result.failure(e)
+        }
+    }
+
+    private suspend fun executeFirebaseKlariFallback(
+        systemPrompt: String,
+        history: List<KlariChatMessage>,
+        userPrompt: String
+    ): String {
+        val model = Firebase.ai.generativeModel(
+            modelName = "gemini-3.5-flash-lite",
+            systemInstruction = content { text(systemPrompt) }
+        )
+        val conversationPrompt = buildString {
+            history.takeLast(6).filter { !it.isError }.forEach { msg ->
+                appendLine(if (msg.isUser) "Пользователь: ${msg.text.take(2000)}" else "Клари: ${msg.text.take(2000)}")
+            }
+            appendLine("Пользователь: ${userPrompt.take(4000)}")
+        }
+        return withTimeout(30_000L) {
+            val buffer = StringBuilder()
+            model.generateContentStream(conversationPrompt).collect { chunk ->
+                buffer.append(chunk.text.orEmpty())
+            }
+            val text = buffer.toString().trim()
+            if (text.isBlank()) error("Empty response from free fallback")
+            text
         }
     }
 
@@ -268,18 +336,18 @@ class KlariOpenCodeService(
         val modeDirective = when (outputMode) {
             KlariOutputMode.HTML ->
                 "РЕЖИМ ВЫВОДА: HTML5. Пиши полноценную однофайловую мобильную HTML5 игру (<!doctype html> с <canvas>, touch/pointer управлением, requestAnimationFrame и HUD) внутри блока ```html ... ```."
-            KlariOutputMode.NEXTTROBAT ->
-                "РЕЖИМ ВЫВОДА: .Nexttrobat (2D визуальный проект MardiLian). Выдавай валидный JSON файла project.json внутри блока ```json ... ```."
+            KlariOutputMode.MARDIBAT ->
+                "РЕЖИМ ВЫВОДА: .mardibat (2D визуальный проект MardiLian). Выдавай валидный JSON файла project.json внутри блока ```json ... ```."
             KlariOutputMode.AUTO ->
-                "РЕЖИМ ВЫВОДА: Авто. Выбирай HTML5 (```html ... ```) для веб/аркадных Canvas-игр или .Nexttrobat (```json ... ```) для блочных 2D-спрайтов в зависимости от запроса пользователя."
+                "РЕЖИМ ВЫВОДА: Авто. Выбирай HTML5 (```html ... ```) для веб/аркадных Canvas-игр или .mardibat (```json ... ```) для блочных 2D-спрайтов в зависимости от запроса пользователя."
         }
         appendLine(modeDirective)
         appendLine()
-        appendLine("СПЕЦИФИКАЦИЯ .Nexttrobat (project.json):")
-        appendLine("""{"name":"Game Name","dimension":"2D","thumbnailKey":"rocket","stageColorHex":4279898672,"sprites":[{"id":"spr_1","name":"Hero","shape":"ROCKET","colorHex":4281909240,"x":0,"y":0,"sizePercent":100,"rotationDeg":0,"visible":true,"blocks":[{"id":"b1","type":"WHEN_SCENE_STARTS","num1":0,"num2":0,"textValue":""}]}]}""")
+        appendLine("СПЕЦИФИКАЦИЯ .mardibat (project.json):")
+        appendLine("""{"name":"Game Name","dimension":"2D","thumbnailKey":"rocket","stageColorHex":4279898672,"sprites":[{"id":"spr_1","name":"Hero","shape":"ROCKET","colorHex":4281909240,"x":0,"y":0,"sizePercent":100,"rotationDeg":0,"visible":true,"blocks":[{"id":"b1","type":"WHEN_SCENE_STARTS","num1":0,"num2":0,"textValue":""},{"id":"b2","type":"ADD_JOYSTICK","num1":4,"num2":1,"textValue":"Move"}]}]}""")
         appendLine("Допустимые shape: ${SpriteShape.entries.joinToString(",") { it.name }}")
         appendLine("Допустимые block type: ${BlockType.entries.joinToString(",") { it.name }}")
-        appendLine("Примечание: colorHex и stageColorHex — это ARGB Long числа (например 4281909240 для #FF38BDF8, 4279898672 для #FF1A1230). Координаты сцены x,y от -90 до 90.")
+        appendLine("Примечание: colorHex и stageColorHex — это ARGB Long числа (например 4281909240 для #FF38BDF8, 4279898672 для #FF1A1230). Координаты сцены x,y от -90 до 90. Блок ADD_JOYSTICK сразу даёт виртуальный джойстик для управления спрайтом, а ADD_BUTTON + WHEN_BUTTON_TAPPED создают экранные кнопки!")
 
         if (activeProject != null) {
             appendLine()
@@ -311,7 +379,7 @@ class KlariOpenCodeService(
         }.getOrNull()
         return when {
             code == 401 || code == 403 -> parsed ?: "Неверный API ключ OpenCode или доступ запрещён."
-            code == 429 -> parsed ?: "Лимит бесплатных запросов OpenCode исчерпан, попробуй другую бесплатную модель или вставь свой API ключ."
+            code == 429 -> parsed ?: "Лимит бесплатных запросов OpenCode исчерпан, вставьте свой API ключ или повторите."
             !parsed.isNullOrBlank() -> parsed
             else -> rawBody.take(160).ifBlank { "Ошибка сети при обращении к OpenCode." }
         }
@@ -334,11 +402,16 @@ class KlariOpenCodeService(
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         val DEFAULT_FREE_MODELS: List<OpenCodeModelInfo> = listOf(
-            OpenCodeModelInfo("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash Free", true),
-            OpenCodeModelInfo("deepseek-v4-flash-free", "DeepSeek V4 Flash Free", true),
-            OpenCodeModelInfo("nemotron-3.5-lightning-free", "Nemotron 3.5 Lightning Free", true),
-            OpenCodeModelInfo("nemotron-3-ultra-free", "Nemotron 3 Ultra Free", true),
-            OpenCodeModelInfo("big-pickle", "Big Pickle (OpenCode Free)", true)
+            OpenCodeModelInfo("big-pickle", "Big Pickle (Free)", true),
+            OpenCodeModelInfo("deepseek-v4.1-flash-free", "DeepSeek V4.1 Flash (Free)", true),
+            OpenCodeModelInfo("mimo-v2.6-flash-free", "MiMo V2.6 Flash (Free)", true),
+            OpenCodeModelInfo("nemotron-3.5-lightning-free", "Nemotron 3.5 Lightning (Free)", true),
+            OpenCodeModelInfo("nemotron-3.5-super-vl-free", "Nemotron 3.5 Super VL (Free)", true),
+            OpenCodeModelInfo("iceman-free", "Iceman (Free)", true),
+            OpenCodeModelInfo("hy4-flash-free", "Hy4 Flash (Free)", true),
+            OpenCodeModelInfo("subq-savant-1.4-free", "SubQ Savant 1.4 (Free)", true),
+            OpenCodeModelInfo("muse-ember-1.1-free", "Muse Ember 1.1 (Free)", true),
+            OpenCodeModelInfo("flint-v1.1-free", "Flint 1.1 (Free)", true)
         )
     }
 }

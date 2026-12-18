@@ -253,7 +253,7 @@ fun KlariAssistantSheet(
     onRefreshModels: () -> Unit,
     onSaveSettings: (modelId: String, instruction: String, apiKey: String) -> Unit,
     onApplyHtmlCode: (String) -> Unit,
-    onApplyNexttrobatProject: (ProjectData) -> Unit,
+    onApplyMardibatProject: (ProjectData) -> Unit,
     onFeedback: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -395,16 +395,16 @@ fun KlariAssistantSheet(
                 val quickPrompts = if (activeProject != null) {
                     listOf(
                         "Улучши игру «${activeProject.name.take(16)}»",
-                        "Добавь счёт и частицы",
+                        "Добавь джойстик и кнопку JUMP",
                         "Сделай HTML5 аркаду",
-                        "Сгенерируй .nexttrobat игру"
+                        "Сгенерируй .mardibat игру"
                     )
                 } else {
                     listOf(
                         "Создай HTML5 игру-ловушку",
-                        "Создай .nexttrobat 2D игру",
+                        "Создай .mardibat 2D игру",
                         "Напиши кликер на HTML5",
-                        "Придумай 2D спрайты и блоки"
+                        "Добавь джойстик и спрайты"
                     )
                 }
 
@@ -453,7 +453,7 @@ fun KlariAssistantSheet(
                             },
                             onPreviewHtml = { previewHtmlCode = it },
                             onApplyHtml = onApplyHtmlCode,
-                            onApplyNexttrobat = onApplyNexttrobatProject
+                            onApplyMardibat = onApplyMardibatProject
                         )
                     }
 
@@ -496,7 +496,7 @@ fun KlariAssistantSheet(
                     OutlinedTextField(
                         value = promptText,
                         onValueChange = { if (it.length <= 2000) promptText = it },
-                        placeholder = { Text("Попроси Клари написать .nexttrobat или HTML...") },
+                        placeholder = { Text("Попроси Клари написать .mardibat или HTML...") },
                         maxLines = 3,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = AccentCyan,
@@ -577,7 +577,7 @@ private fun KlariMessageBubble(
     onCopyCode: (String) -> Unit,
     onPreviewHtml: (String) -> Unit,
     onApplyHtml: (String) -> Unit,
-    onApplyNexttrobat: (ProjectData) -> Unit
+    onApplyMardibat: (ProjectData) -> Unit
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -696,7 +696,7 @@ private fun KlariMessageBubble(
                             }
                         }
 
-                        is KlariArtifact.NexttrobatProject -> {
+                        is KlariArtifact.MardibatProject -> {
                             val totalBlocks = artifact.project.sprites.sumOf { it.blocks.size }
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
@@ -712,7 +712,7 @@ private fun KlariMessageBubble(
                                         Icon(Icons.Rounded.Extension, contentDescription = null, tint = AccentMint, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = ".Nexttrobat • ${artifact.project.name} (${artifact.project.sprites.size} спр., $totalBlocks бл.)",
+                                            text = ".mardibat • ${artifact.project.name} (${artifact.project.sprites.size} спр., $totalBlocks бл.)",
                                             style = MaterialTheme.typography.labelLarge,
                                             color = AccentMint,
                                             maxLines = 1,
@@ -724,19 +724,19 @@ private fun KlariMessageBubble(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Button(
-                                            onClick = { onApplyNexttrobat(artifact.project) },
+                                            onClick = { onApplyMardibat(artifact.project) },
                                             shape = RoundedCornerShape(12.dp),
                                             colors = ButtonDefaults.buttonColors(containerColor = CardPurple, contentColor = TextWhite),
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .height(38.dp)
-                                                .testTag("klari_apply_nexttrobat_button")
+                                                .testTag("klari_apply_mardibat_button")
                                         ) {
                                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text(
-                                                text = if (hasActiveProject) "Вставить .Nexttrobat" else "Создать .Nexttrobat",
+                                                text = if (hasActiveProject) "Вставить .mardibat" else "Создать .mardibat",
                                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                                 maxLines = 1
                                             )
@@ -747,7 +747,7 @@ private fun KlariMessageBubble(
                                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                             modifier = Modifier.height(38.dp)
                                         ) {
-                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Копировать .Nexttrobat", tint = TextWhite, modifier = Modifier.size(15.dp))
+                                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Копировать .mardibat", tint = TextWhite, modifier = Modifier.size(15.dp))
                                         }
                                     }
                                 }

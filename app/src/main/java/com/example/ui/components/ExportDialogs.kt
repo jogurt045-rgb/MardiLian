@@ -63,14 +63,14 @@ fun ExportProjectSheet(
     val context = LocalContext.current
     var lastExportNote by remember { mutableStateOf<String?>(null) }
 
-    val saveNexttrobatLauncher = rememberLauncherForActivityResult(
+    val saveMardibatLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         if (uri != null) {
             runCatching {
-                ProjectPackager.exportNexttrobatToUri(context, uri, project)
+                ProjectPackager.exportMardibatToUri(context, uri, project)
             }.onSuccess {
-                val msg = "Saved ${ProjectPackager.safeFileSlug(project.name)}.Nexttrobat"
+                val msg = "Saved ${ProjectPackager.safeFileSlug(project.name)}.mardibat"
                 lastExportNote = msg
                 onFeedback(msg)
             }.onFailure { err ->
@@ -100,7 +100,7 @@ fun ExportProjectSheet(
             val result = if (isApk) {
                 ProjectPackager.exportApkBundleToCache(context, project)
             } else {
-                ProjectPackager.exportNexttrobatToCache(context, project)
+                ProjectPackager.exportMardibatToCache(context, project)
             }
             val file = requireNotNull(result.cacheFile)
             val uri = FileProvider.getUriForFile(
@@ -140,12 +140,12 @@ fun ExportProjectSheet(
                 color = TextWhite
             )
             Text(
-                text = "Package your ${project.dimension} game as a Pocket Next studio file (.Nexttrobat) or an Android APK bundle.",
+                text = "Package your ${project.dimension} game as a MardiLian studio file (.mardibat) or an Android APK bundle.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextLavender
             )
 
-            // .Nexttrobat Section
+            // .mardibat Section
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = SurfaceContainerHigh,
@@ -162,12 +162,12 @@ fun ExportProjectSheet(
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = ".Nexttrobat Project File",
+                                text = ".mardibat Project File",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = TextWhite
                             )
                             Text(
-                                text = "Portable archive with sprites, scripts & scene data. Can be re-imported anytime.",
+                                text = "Portable archive with sprites, artwork, scripts & scene data. Can be re-imported anytime.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = TextLavender
                             )
@@ -177,14 +177,14 @@ fun ExportProjectSheet(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Button(
                             onClick = {
-                                val fileName = "${ProjectPackager.safeFileSlug(project.name)}.Nexttrobat"
-                                saveNexttrobatLauncher.launch(fileName)
+                                val fileName = "${ProjectPackager.safeFileSlug(project.name)}.mardibat"
+                                saveMardibatLauncher.launch(fileName)
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = CardPurple),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .testTag("export_nexttrobat_save")
+                                .testTag("export_mardibat_save")
                         ) {
                             Icon(Icons.Rounded.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -195,7 +195,7 @@ fun ExportProjectSheet(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .testTag("export_nexttrobat_share")
+                                .testTag("export_mardibat_share")
                         ) {
                             Icon(Icons.Rounded.Share, contentDescription = null, tint = AccentCyan, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))

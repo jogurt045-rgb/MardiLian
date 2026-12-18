@@ -164,7 +164,7 @@ fun HomeScreen(
             val uid = if (isGuestMode) currentUserId else Firebase.auth.currentUser?.uid
             if (uid != null) {
                 runCatching {
-                    ProjectPackager.importNexttrobatFromUri(context, uri, uid)
+                    ProjectPackager.importMardibatFromUri(context, uri, uid)
                 }.onSuccess { imported ->
                     viewModel.importProject(imported)
                 }.onFailure { err ->
@@ -245,7 +245,7 @@ fun HomeScreen(
                     klariHasCustomKey = klariConfig.hasCustomKey,
                     klariHasCustomInstruction = klariConfig.customInstruction.isNotBlank(),
                     onOpenKlari = onOpenKlari,
-                    onImportNexttrobat = { importLauncher.launch(arrayOf("*/*")) }
+                    onImportMardibat = { importLauncher.launch(arrayOf("*/*")) }
                 )
 
                 MainNavTab.PROFILE -> ProfileTabContent(
@@ -510,7 +510,7 @@ private fun ReferenceProjectCard(
                         containerColor = SurfaceElevated
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Export (.Nexttrobat / APK)", color = TextWhite) },
+                            text = { Text("Export (.mardibat / APK)", color = TextWhite) },
                             leadingIcon = { Icon(Icons.Rounded.Archive, contentDescription = null, tint = AccentCyan) },
                             onClick = {
                                 menuExpanded = false
@@ -601,7 +601,7 @@ private fun SettingsTabContent(
     klariHasCustomKey: Boolean,
     klariHasCustomInstruction: Boolean,
     onOpenKlari: () -> Unit,
-    onImportNexttrobat: () -> Unit
+    onImportMardibat: () -> Unit
 ) {
     Column(
         modifier = Modifier
@@ -634,7 +634,7 @@ private fun SettingsTabContent(
                     color = AccentCyan
                 )
                 Text(
-                    text = "Клари бесплатно генерирует игры на .Nexttrobat и HTML5. В настройках Клари можно задать свою инструкцию и API ключ.",
+                    text = "Клари бесплатно генерирует игры на .mardibat и HTML5. В настройках Клари можно задать свою инструкцию и API ключ.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextLavender
                 )
@@ -658,24 +658,24 @@ private fun SettingsTabContent(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Project Files (.Nexttrobat)", style = MaterialTheme.typography.titleLarge, color = TextWhite)
+                Text("Project Files (.mardibat)", style = MaterialTheme.typography.titleLarge, color = TextWhite)
                 Text(
-                    text = "Import any .Nexttrobat project archive into MardiLian or export 2D/3D/HTML games via each card menu.",
+                    text = "Import any .mardibat project archive into MardiLian or export 2D/3D/HTML games via each card menu.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = TextLavender
                 )
                 Button(
-                    onClick = onImportNexttrobat,
+                    onClick = onImportMardibat,
                     shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = CardPurple),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(52.dp)
-                        .testTag("import_nexttrobat_button")
+                        .testTag("import_mardibat_button")
                 ) {
                     Icon(Icons.Rounded.FileOpen, contentDescription = null)
                     Spacer(Modifier.width(10.dp))
-                    Text("Import .Nexttrobat File", style = MaterialTheme.typography.titleMedium)
+                    Text("Import .mardibat File", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

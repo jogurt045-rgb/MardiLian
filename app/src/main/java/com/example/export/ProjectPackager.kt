@@ -6,6 +6,7 @@ import com.example.model.BlockData
 import com.example.model.ProjectData
 import com.example.model.ProjectDimension
 import com.example.model.SpriteData
+import com.example.util.SpriteArtBridge
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -31,10 +32,10 @@ object ProjectPackager {
         return cleaned.ifBlank { "MardiLianGame" }
     }
 
-    fun writeNexttrobatToStream(project: ProjectData, out: OutputStream) {
+    fun writeMardibatToStream(project: ProjectData, out: OutputStream, context: Context? = null) {
         ZipOutputStream(out).use { zip ->
             val manifest = JSONObject().apply {
-                put("format", "nexttrobat-v1")
+                put("format", "mardibat-v1")
                 put("studio", "MardiLian")
                 put("versionCode", 1)
                 put("projectName", project.name)
@@ -51,6 +52,20 @@ object ProjectPackager {
             zip.write(projectJson.toString(2).toByteArray(Charsets.UTF_8))
             zip.closeEntry()
 
+            if (context != null) {
+                project.sprites.forEach { sprite ->
+                    if (sprite.imageUri.startsWith("file://")) {
+                        val filePath = Uri.parse(sprite.imageUri).path
+                        val file = if (filePath != null) File(filePath) else null
+                        if (file != null && file.exists()) {
+                            zip.putNextEntry(ZipEntry("assets/sprites/${sprite.id}.png"))
+                            zip.write(file.readBytes())
+                            zip.closeEntry()
+                        }
+                    }
+                }
+            }
+
             if (project.dimensionEnum() == ProjectDimension.DIM_HTML && project.htmlCode.isNotBlank()) {
                 zip.putNextEntry(ZipEntry("index.html"))
                 zip.write(project.htmlCode.toByteArray(Charsets.UTF_8))
@@ -58,7 +73,7 @@ object ProjectPackager {
             }
 
             val summary = buildString {
-                appendLine("MardiLian Project Archive (.Nexttrobat)")
+                appendLine("MardiLian Project Archive (.mardibat)")
                 appendLine("Name: ${project.name}")
                 appendLine("Mode: ${project.dimension}")
                 if (project.dimensionEnum() == ProjectDimension.DIM_HTML) {
@@ -76,19 +91,19 @@ object ProjectPackager {
         }
     }
 
-    fun exportNexttrobatToCache(context: Context, project: ProjectData): ExportResult {
+    fun exportMardibatToCache(context: Context, project: ProjectData): ExportResult {
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val fileName = "${safeFileSlug(project.name)}.Nexttrobat"
+        val fileName = "${safeFileSlug(project.name)}.mardibat"
         val file = File(dir, fileName)
         FileOutputStream(file).use { fos ->
-            writeNexttrobatToStream(project, fos)
+            writeMardibatToStream(project, fos, context)
         }
         return ExportResult(fileName = fileName, sizeBytes = file.length(), cacheFile = file)
     }
 
-    fun exportNexttrobatToUri(context: Context, uri: Uri, project: ProjectData): Long {
+    fun exportMardibatToUri(context: Context, uri: Uri, project: ProjectData): Long {
         context.contentResolver.openOutputStream(uri)?.use { out ->
-            writeNexttrobatToStream(project, out)
+            writeMardibatToStream(project, out, context)
         } ?: error("Cannot open output stream for URI")
         return 1L
     }
@@ -167,31 +182,52 @@ object ProjectPackager {
         } ?: error("Cannot open output stream for APK")
     }
 
-    fun importNexttrobatFromUri(context: Context, uri: Uri, ownerUid: String): ProjectData {
+    fun importMardibatFromUri(context: Context, uri: Uri, ownerUid: String): ProjectData {
         var projectJsonText: String? = null
         var htmlText: String? = null
+        val extractedSprites = mutableMapOf<String, String>()
+
         context.contentResolver.openInputStream(uri)?.use { input ->
             ZipInputStream(input).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
-                    if (entry.name == "project.json") {
-                        projectJsonText = zip.readBytes().toString(Charsets.UTF_8)
-                    } else if (entry.name == "index.html") {
-                        htmlText = zip.readBytes().toString(Charsets.UTF_8)
+                    when {
+                        entry.name == "project.json" -> {
+                            projectJsonText = zip.readBytes().toString(Charsets.UTF_8)
+                        }
+                        entry.name == "index.html" -> {
+                            htmlText = zip.readBytes().toString(Charsets.UTF_8)
+                        }
+                        entry.name.startsWith("assets/sprites/") && entry.name.endsWith(".png") -> {
+                            val spriteId = entry.name.removePrefix("assets/sprites/").removeSuffix(".png")
+                            val outFile = File(
+                                SpriteArtBridge.spritesDir(context),
+                                "imp_${UUID.randomUUID().toString().take(8)}.png"
+                            )
+                            outFile.writeBytes(zip.readBytes())
+                            extractedSprites[spriteId] = Uri.fromFile(outFile).toString()
+                        }
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
                 }
             }
-        } ?: error("Unable to open selected .Nexttrobat file")
+        } ?: error("Unable to open selected .mardibat file")
 
-        val jsonStr = projectJsonText ?: error("Invalid .Nexttrobat archive: missing project.json")
+        val jsonStr = projectJsonText ?: error("Invalid .mardibat archive: missing project.json")
         val parsed = deserializeProjectJson(JSONObject(jsonStr), ownerUid)
-        return if (parsed.htmlCode.isBlank() && !htmlText.isNullOrBlank()) {
-            parsed.copy(htmlCode = htmlText.orEmpty().take(100_000))
-        } else {
-            parsed
+        val restoredSprites = parsed.sprites.map { s ->
+            val restoredUri = extractedSprites[s.id]
+            if (restoredUri != null) s.copy(imageUri = restoredUri) else s
         }
+        return parsed.copy(
+            sprites = restoredSprites,
+            htmlCode = if (parsed.htmlCode.isBlank() && !htmlText.isNullOrBlank()) {
+                htmlText.orEmpty().take(100_000)
+            } else {
+                parsed.htmlCode
+            }
+        )
     }
 
     fun serializeProjectJson(project: ProjectData): JSONObject {
@@ -217,6 +253,9 @@ object ProjectPackager {
                 put("sizePercent", s.sizePercent)
                 put("rotationDeg", s.rotationDeg)
                 put("visible", s.visible)
+                if (s.imageUri.isNotBlank()) {
+                    put("imageUri", s.imageUri)
+                }
                 put("blocks", blocksArr)
             })
         }
@@ -263,6 +302,7 @@ object ProjectPackager {
                         sizePercent = sObj.optLong("sizePercent", 100L),
                         rotationDeg = sObj.optDouble("rotationDeg", 0.0),
                         visible = sObj.optBoolean("visible", true),
+                        imageUri = sObj.optString("imageUri", ""),
                         blocks = blocks
                     )
                 )

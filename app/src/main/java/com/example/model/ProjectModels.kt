@@ -2,10 +2,16 @@ package com.example.model
 
 import androidx.annotation.Keep
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.BlockButtonsGold
 import com.example.ui.theme.BlockControlOrange
 import com.example.ui.theme.BlockEventsAmber
+import com.example.ui.theme.BlockJoystickEmerald
+import com.example.ui.theme.BlockLogicIndigo
 import com.example.ui.theme.BlockLooksPurple
 import com.example.ui.theme.BlockMotionBlue
+import com.example.ui.theme.BlockPhysicsTeal
+import com.example.ui.theme.BlockSceneRose
+import com.example.ui.theme.BlockSensorsCyan
 import com.example.ui.theme.BlockSoundPink
 import com.example.ui.theme.BlockVarGreen
 import com.google.firebase.Timestamp
@@ -41,12 +47,18 @@ enum class SpriteShape(val displayName: String, val thumbnailKey: String) {
 }
 
 enum class BlockCategory(val title: String, val color: Color) {
-    EVENTS("Events", BlockEventsAmber),
-    CONTROL("Control", BlockControlOrange),
-    MOTION("Motion", BlockMotionBlue),
-    LOOKS("Looks", BlockLooksPurple),
-    SOUND("Effects", BlockSoundPink),
-    VARIABLES("Variables", BlockVarGreen)
+    EVENTS("События", BlockEventsAmber),
+    CONTROL("Управление", BlockControlOrange),
+    MOTION("Движение", BlockMotionBlue),
+    LOOKS("Внешность", BlockLooksPurple),
+    SOUND("Звук и FX", BlockSoundPink),
+    VARIABLES("Переменные", BlockVarGreen),
+    PHYSICS("Физика", BlockPhysicsTeal),
+    SENSORS("Сенсоры", BlockSensorsCyan),
+    LOGIC("Логика и мат.", BlockLogicIndigo),
+    SCENE("Сцена и камера", BlockSceneRose),
+    JOYSTICK("Джойстик", BlockJoystickEmerald),
+    BUTTONS("Кнопки", BlockButtonsGold)
 }
 
 enum class BlockType(
@@ -60,12 +72,22 @@ enum class BlockType(
     val defaultNum2: Double = 0.0,
     val hasText: Boolean = false,
     val textLabel: String = "",
-    val defaultText: String = ""
+    val defaultText: String = "",
+    val isHatEvent: Boolean = false
 ) {
     // Events
-    WHEN_SCENE_STARTS(BlockCategory.EVENTS, "When scene starts"),
-    WHEN_SPRITE_TAPPED(BlockCategory.EVENTS, "When sprite tapped"),
-    WHEN_SCREEN_TAPPED(BlockCategory.EVENTS, "When screen tapped"),
+    WHEN_SCENE_STARTS(BlockCategory.EVENTS, "When Scene Starts", isHatEvent = true),
+    WHEN_SPRITE_TAPPED(BlockCategory.EVENTS, "When Sprite Tapped", isHatEvent = true),
+    WHEN_SCREEN_TAPPED(BlockCategory.EVENTS, "When Screen Tapped", isHatEvent = true),
+    WHEN_BUTTON_TAPPED(
+        BlockCategory.EVENTS,
+        "When Button Tapped",
+        hasText = true,
+        textLabel = "Button Label",
+        defaultText = "JUMP",
+        isHatEvent = true
+    ),
+    WHEN_JOYSTICK_MOVED(BlockCategory.EVENTS, "When Joystick Moved", isHatEvent = true),
 
     // Control
     WAIT_SECONDS(BlockCategory.CONTROL, "Wait seconds", hasNum1 = true, num1Label = "Seconds", defaultNum1 = 0.5),
@@ -93,7 +115,75 @@ enum class BlockType(
 
     // Variables
     CHANGE_SCORE(BlockCategory.VARIABLES, "Change score by", hasNum1 = true, num1Label = "Points", defaultNum1 = 1.0),
-    SET_SCORE(BlockCategory.VARIABLES, "Set score to", hasNum1 = true, num1Label = "Value", defaultNum1 = 0.0);
+    SET_SCORE(BlockCategory.VARIABLES, "Set score to", hasNum1 = true, num1Label = "Value", defaultNum1 = 0.0),
+
+    // Physics (New Basic Tab 1)
+    SET_VELOCITY(BlockCategory.PHYSICS, "Set velocity Vx / Vy", hasNum1 = true, num1Label = "Vx", defaultNum1 = 2.5, hasNum2 = true, num2Label = "Vy", defaultNum2 = 0.0),
+    APPLY_IMPULSE(BlockCategory.PHYSICS, "Apply jump impulse", hasNum1 = true, num1Label = "Impulse X", defaultNum1 = 0.0, hasNum2 = true, num2Label = "Impulse Y", defaultNum2 = 6.5),
+    SET_GRAVITY(BlockCategory.PHYSICS, "Set gravity", hasNum1 = true, num1Label = "Gravity", defaultNum1 = -0.35),
+    SET_FRICTION(BlockCategory.PHYSICS, "Set damping (0.7..1)", hasNum1 = true, num1Label = "Damping", defaultNum1 = 0.94),
+    STOP_VELOCITY(BlockCategory.PHYSICS, "Freeze velocity"),
+
+    // Sensors (New Basic Tab 2)
+    CLAMP_TO_STAGE(BlockCategory.SENSORS, "Keep inside stage", hasNum1 = true, num1Label = "Margin", defaultNum1 = 85.0),
+    RANDOM_POSITION(BlockCategory.SENSORS, "Random X & Y", hasNum1 = true, num1Label = "Range", defaultNum1 = 75.0),
+    POINT_TO_CENTER(BlockCategory.SENSORS, "Point toward center"),
+    CHECK_SCORE_GOAL(BlockCategory.SENSORS, "If score goal reached", hasNum1 = true, num1Label = "Goal", defaultNum1 = 10.0, hasNum2 = true, num2Label = "Bonus", defaultNum2 = 5.0, hasText = true, textLabel = "Win Text", defaultText = "Goal!"),
+
+    // Logic & Math (New Basic Tab 3)
+    MULTIPLY_SCORE(BlockCategory.LOGIC, "Multiply score by", hasNum1 = true, num1Label = "Factor", defaultNum1 = 2.0),
+    ADD_RANDOM_SCORE(BlockCategory.LOGIC, "Add random score", hasNum1 = true, num1Label = "Min", defaultNum1 = 1.0, hasNum2 = true, num2Label = "Max", defaultNum2 = 10.0),
+    FLIP_DIRECTION(BlockCategory.LOGIC, "Flip direction 180°"),
+    PULSE_SCALE(BlockCategory.LOGIC, "Pulse scale %", hasNum1 = true, num1Label = "Boost %", defaultNum1 = 25.0),
+
+    // Scene & Camera (New Basic Tab 4)
+    SET_STAGE_COLOR(BlockCategory.SCENE, "Set stage hue", hasNum1 = true, num1Label = "Hue (0-360)", defaultNum1 = 260.0),
+    SCREEN_SHAKE(BlockCategory.SCENE, "Camera shake", hasNum1 = true, num1Label = "Strength", defaultNum1 = 8.0),
+    RESET_SPRITE(BlockCategory.SCENE, "Reset sprite transform"),
+    BROADCAST_SIGNAL(BlockCategory.SCENE, "Broadcast signal", hasText = true, textLabel = "Signal", defaultText = "go"),
+
+    // Joystick Tab ("Джойстик")
+    ADD_JOYSTICK(
+        BlockCategory.JOYSTICK,
+        "Quick Joystick (Control Sprite)",
+        hasNum1 = true,
+        num1Label = "Speed",
+        defaultNum1 = 3.6,
+        hasNum2 = true,
+        num2Label = "Rotate (1=Yes,0=No)",
+        defaultNum2 = 1.0,
+        hasText = true,
+        textLabel = "Stick Name",
+        defaultText = "Move"
+    ),
+    JOYSTICK_DASH(BlockCategory.JOYSTICK, "Joystick turbo dash", hasNum1 = true, num1Label = "Dash", defaultNum1 = 14.0),
+    REMOVE_JOYSTICK(BlockCategory.JOYSTICK, "Hide Joystick", hasText = true, textLabel = "Stick Name", defaultText = "Move"),
+
+    // Buttons Tab ("Кнопки")
+    ADD_BUTTON(
+        BlockCategory.BUTTONS,
+        "Create On-Screen Button",
+        hasNum1 = true,
+        num1Label = "Pos X (-90..90)",
+        defaultNum1 = 65.0,
+        hasNum2 = true,
+        num2Label = "Pos Y (-90..90)",
+        defaultNum2 = -60.0,
+        hasText = true,
+        textLabel = "Button Text",
+        defaultText = "JUMP"
+    ),
+    SET_BUTTON_STYLE(
+        BlockCategory.BUTTONS,
+        "Set Button Hue",
+        hasNum1 = true,
+        num1Label = "Hue (0-360)",
+        defaultNum1 = 195.0,
+        hasText = true,
+        textLabel = "Button Text",
+        defaultText = "JUMP"
+    ),
+    REMOVE_BUTTON(BlockCategory.BUTTONS, "Hide Button", hasText = true, textLabel = "Button Text", defaultText = "JUMP");
 
     companion object {
         fun fromRaw(raw: String): BlockType =
@@ -133,22 +223,29 @@ data class SpriteData(
     val sizePercent: Long = 100L,
     val rotationDeg: Double = 0.0,
     val visible: Boolean = true,
+    val imageUri: String = "",
     val blocks: List<BlockData> = emptyList()
 ) {
     fun spriteShape(): SpriteShape = SpriteShape.fromRaw(shape)
 
-    fun toFirestoreMap(): Map<String, Any> = mapOf(
-        "id" to id.ifBlank { UUID.randomUUID().toString().take(8) },
-        "name" to name.take(40).ifBlank { "Sprite" },
-        "shape" to shape,
-        "colorHex" to colorHex,
-        "x" to x,
-        "y" to y,
-        "sizePercent" to sizePercent,
-        "rotationDeg" to rotationDeg,
-        "visible" to visible,
-        "blocks" to blocks.take(100).map { it.toFirestoreMap() }
-    )
+    fun toFirestoreMap(): Map<String, Any> {
+        val map = mutableMapOf<String, Any>(
+            "id" to id.ifBlank { UUID.randomUUID().toString().take(8) },
+            "name" to name.take(40).ifBlank { "Sprite" },
+            "shape" to shape,
+            "colorHex" to colorHex,
+            "x" to x,
+            "y" to y,
+            "sizePercent" to sizePercent,
+            "rotationDeg" to rotationDeg,
+            "visible" to visible,
+            "blocks" to blocks.take(100).map { it.toFirestoreMap() }
+        )
+        if (imageUri.isNotBlank() && imageUri.length <= 512) {
+            map["imageUri"] = imageUri
+        }
+        return map
+    }
 }
 
 @Keep

@@ -38,7 +38,9 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextMeasurer
@@ -51,14 +53,17 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.engine.GameRuntime
 import com.example.model.ProjectData
-import com.example.ui.components.drawSpriteShape
+import com.example.ui.components.StageControlsOverlay
+import com.example.ui.components.drawSpriteVisual
 import com.example.ui.theme.AccentCyan
 import com.example.ui.theme.CardPurple
 import com.example.ui.theme.DeepPlumDark
 import com.example.ui.theme.ErrorCoral
 import com.example.ui.theme.SurfaceElevated
 import com.example.ui.theme.TextWhite
+import com.example.util.rememberSpriteImageBitmap
 import kotlin.math.hypot
+import kotlin.random.Random
 
 @Composable
 fun PlayStageScreen(
@@ -71,6 +76,9 @@ fun PlayStageScreen(
     val runtime = remember { GameRuntime(scope) }
     val stageState by runtime.state.collectAsStateWithLifecycle()
     val textMeasurer = rememberTextMeasurer()
+    val spriteBitmaps = project.sprites.associate { spr ->
+        spr.id to rememberSpriteImageBitmap(spr.imageUri)
+    }
 
     LaunchedEffect(project.id) {
         runtime.start(project)
@@ -87,7 +95,6 @@ fun PlayStageScreen(
             .fillMaxSize()
             .background(Color(stageState.stageColorHex))
     ) {
-        // Interactive 2D Game Stage Canvas
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -111,53 +118,68 @@ fun PlayStageScreen(
                     }
                 }
         ) {
-            val halfW = size.width / 2f
-            val halfH = size.height / 2f
-            val unitScale = minOf(halfW, halfH) / 100f
+            val shakeDx = if (stageState.shakeIntensity > 0.2f) {
+                (Random.nextFloat() * 2f - 1f) * stageState.shakeIntensity * 2.4f
+            } else 0f
+            val shakeDy = if (stageState.shakeIntensity > 0.2f) {
+                (Random.nextFloat() * 2f - 1f) * stageState.shakeIntensity * 2.4f
+            } else 0f
 
-            // Subtle stage grid lines
-            val gridColor = Color.White.copy(alpha = 0.05f)
-            for (step in -80..80 step 40) {
-                val gx = halfW + step * unitScale
-                val gy = halfH - step * unitScale
-                drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), 1.5f)
-                drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), 1.5f)
-            }
+            translate(left = shakeDx, top = shakeDy) {
+                val halfW = size.width / 2f
+                val halfH = size.height / 2f
+                val unitScale = minOf(halfW, halfH) / 100f
 
-            // Draw particles
-            stageState.particles.forEach { p ->
-                val px = halfW + p.x * unitScale
-                val py = halfH - p.y * unitScale
-                drawCircle(
-                    color = Color(p.colorHex).copy(alpha = p.life.coerceIn(0f, 1f)),
-                    radius = (6f * unitScale / 3f).coerceAtLeast(4f) * p.life,
-                    center = Offset(px, py)
-                )
-            }
+                val gridColor = Color.White.copy(alpha = 0.05f)
+                for (step in -80..80 step 40) {
+                    val gx = halfW + step * unitScale
+                    val gy = halfH - step * unitScale
+                    drawLine(gridColor, Offset(gx, 0f), Offset(gx, size.height), 1.5f)
+                    drawLine(gridColor, Offset(0f, gy), Offset(size.width, gy), 1.5f)
+                }
 
-            // Draw sprites & speech bubbles
-            stageState.sprites.forEach { sprite ->
-                if (!sprite.visible) return@forEach
-                val sx = halfW + sprite.x * unitScale
-                val sy = halfH - sprite.y * unitScale
-                val radius = (18f * unitScale * (sprite.sizePercent / 100f)).coerceIn(22f, 160f)
-
-                rotate(sprite.rotationDeg, pivot = Offset(sx, sy)) {
-                    drawSpriteShape(
-                        shape = sprite.shape,
-                        cx = sx,
-                        cy = sy,
-                        radius = radius,
-                        color = Color(sprite.colorHex)
+                stageState.particles.forEach { p ->
+                    val px = halfW + p.x * unitScale
+                    val py = halfH - p.y * unitScale
+                    drawCircle(
+                        color = Color(p.colorHex).copy(alpha = p.life.coerceIn(0f, 1f)),
+                        radius = (6f * unitScale / 3f).coerceAtLeast(4f) * p.life,
+                        center = Offset(px, py)
                     )
                 }
 
-                val speech = sprite.speechText
-                if (!speech.isNullOrBlank()) {
-                    drawSpeechBubble(textMeasurer, speech, sx, sy - radius - 14f)
+                stageState.sprites.forEach { sprite ->
+                    if (!sprite.visible) return@forEach
+                    val sx = halfW + sprite.x * unitScale
+                    val sy = halfH - sprite.y * unitScale
+                    val radius = (18f * unitScale * (sprite.sizePercent / 100f)).coerceIn(22f, 160f)
+
+                    rotate(sprite.rotationDeg, pivot = Offset(sx, sy)) {
+                        drawSpriteVisual(
+                            shape = sprite.shape,
+                            cx = sx,
+                            cy = sy,
+                            radius = radius,
+                            color = Color(sprite.colorHex),
+                            customBitmap = spriteBitmaps[sprite.id]
+                        )
+                    }
+
+                    val speech = sprite.speechText
+                    if (!speech.isNullOrBlank()) {
+                        drawSpeechBubble(textMeasurer, speech, sx, sy - radius - 14f)
+                    }
                 }
             }
         }
+
+        // Virtual Joysticks & On-Screen Arcade Buttons
+        StageControlsOverlay(
+            stageState = stageState,
+            onJoystickInput = runtime::onJoystickInput,
+            onButtonPressed = runtime::onVirtualButtonPressed,
+            compactMode = false
+        )
 
         // Top HUD: Score & Controls
         Row(
@@ -216,26 +238,27 @@ fun PlayStageScreen(
             }
         }
 
-        // Subtle tap hint at bottom
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = CardPurple.copy(alpha = 0.85f),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
-        ) {
-            Text(
-                text = "Playing: ${project.name} • Tap sprites to trigger events",
-                style = MaterialTheme.typography.labelMedium,
-                color = TextWhite,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-            )
+        if (stageState.joysticks.isEmpty() && stageState.buttons.isEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = CardPurple.copy(alpha = 0.85f),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
+            ) {
+                Text(
+                    text = "Playing: ${project.name} • Tap sprites to trigger events",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextWhite,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
         }
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawSpeechBubble(
+private fun DrawScope.drawSpeechBubble(
     textMeasurer: TextMeasurer,
     text: String,
     anchorX: Float,

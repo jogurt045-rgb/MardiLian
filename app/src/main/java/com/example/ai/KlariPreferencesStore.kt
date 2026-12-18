@@ -8,11 +8,14 @@ import kotlinx.coroutines.flow.asStateFlow
 enum class KlariOutputMode(val label: String) {
     AUTO("Авто"),
     HTML("HTML5"),
-    NEXTTROBAT(".Nexttrobat");
+    MARDIBAT(".mardibat");
 
     companion object {
-        fun fromRaw(raw: String?): KlariOutputMode =
-            entries.firstOrNull { it.name == raw } ?: AUTO
+        fun fromRaw(raw: String?): KlariOutputMode = when (raw) {
+            "NEXTTROBAT", "MARDIBAT" -> MARDIBAT
+            "HTML" -> HTML
+            else -> AUTO
+        }
     }
 }
 
@@ -25,7 +28,7 @@ data class KlariConfig(
     val hasCustomKey: Boolean get() = customApiKey.isNotBlank()
 
     companion object {
-        const val DEFAULT_KLARI_MODEL = "deepseek-v4.1-flash-free"
+        const val DEFAULT_KLARI_MODEL = "big-pickle"
     }
 }
 
@@ -35,14 +38,24 @@ class KlariPreferencesStore(context: Context) {
     private val _config = MutableStateFlow(loadFromPrefs())
     val config: StateFlow<KlariConfig> = _config.asStateFlow()
 
-    private fun loadFromPrefs(): KlariConfig = KlariConfig(
-        selectedModelId = prefs.getString(KEY_MODEL, KlariConfig.DEFAULT_KLARI_MODEL)
+    private fun loadFromPrefs(): KlariConfig {
+        val savedModel = prefs.getString(KEY_MODEL, KlariConfig.DEFAULT_KLARI_MODEL)
+            ?.trim()
             ?.ifBlank { KlariConfig.DEFAULT_KLARI_MODEL }
-            ?: KlariConfig.DEFAULT_KLARI_MODEL,
-        customInstruction = prefs.getString(KEY_INSTRUCTION, "").orEmpty(),
-        customApiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
-        outputMode = KlariOutputMode.fromRaw(prefs.getString(KEY_OUTPUT_MODE, null))
-    )
+            ?: KlariConfig.DEFAULT_KLARI_MODEL
+        val sanitizedModel = if (savedModel in DEPRECATED_INVALID_MODELS) {
+            prefs.edit().putString(KEY_MODEL, KlariConfig.DEFAULT_KLARI_MODEL).apply()
+            KlariConfig.DEFAULT_KLARI_MODEL
+        } else {
+            savedModel
+        }
+        return KlariConfig(
+            selectedModelId = sanitizedModel,
+            customInstruction = prefs.getString(KEY_INSTRUCTION, "").orEmpty(),
+            customApiKey = prefs.getString(KEY_API_KEY, "").orEmpty(),
+            outputMode = KlariOutputMode.fromRaw(prefs.getString(KEY_OUTPUT_MODE, null))
+        )
+    }
 
     fun updateConfig(
         selectedModelId: String = _config.value.selectedModelId,
@@ -75,5 +88,9 @@ class KlariPreferencesStore(context: Context) {
         const val KEY_INSTRUCTION = "custom_instruction"
         const val KEY_API_KEY = "custom_api_key"
         const val KEY_OUTPUT_MODE = "output_mode"
+        val DEPRECATED_INVALID_MODELS = setOf(
+            "deepseek-v4-flash-free",
+            "nemotron-3-ultra-free"
+        )
     }
 }
